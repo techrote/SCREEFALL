@@ -68,3 +68,18 @@ Run `ctest --test-dir build-screefall -R native-whiteout-view --output-on-failur
 ## Surf clock and cornice guidance
 
 The amber overlay marks the real Whiteout board-trigger line and disappears after the lower gate releases. Teal ground marks identify the powder outlet region, not a mandatory route. Slow down with S/Down after the trigger to allow the snow to catch up; steer into the outlet or leave it for a fast finish. The live surf clock requires moving nearby powder AND a grounded moving board, while moving-contact time also counts a stopped board in flowing snow. It measures local grain samples, not a rigid-body force solver. Both counters pause/reset with the ride. The alternate intercept was verified through 98 surf ticks versus 22 for the fast descent. Both finished.
+
+## Epic 002: Flow Carve checkpoint
+
+Ordinary standalone launch selects Flow Carve. M switches to Reference (and resets the current course); the same three authored starts remain selectable. A/D or arrows rotate the actual held-grain board; W/Up flattens its edge to allow relative cross-slip, Q progressively straightens, S/Down brakes relative to the carrier, Space drops/hops. C is camera only, P pauses, R resets; focus loss clears all held and queued control state. Unlike the original controller, gravity is projected onto the analytic slope and horizontal momentum is integrated in two world axes; actual local powder supports/velocity provide bounded surface-relative friction/entrainment only on grounded support. This is **kinematic**, not solved return-force/torque; ground and landing estimates remain approximate, sampled at the previous native snapshot.
+
+Native build commands remain the same. Targeted changed-profile qualification:
+
+```powershell
+ctest --test-dir build-screefall -R '^carve-motion-cpu$' --output-on-failure
+ctest --test-dir build-screefall -R '^native-carve-view$' --output-on-failure
+# one original shared-input receipt if changed shared state/input code:
+ctest --test-dir build-screefall -R '^native-surf-view$' --output-on-failure
+```
+
+The pure CPU test checks bounded heading/edge-release/braking/gravity/air/carrier-relative response independently of CUDA. The new native witness uses the same actual GDI/shared key handler to select Flow Carve, rotate actual board grains with permanent IDs, flatten, launch, turn airborne, land, ride real moving powder and complete Slate; it also checks deliberate failure, focus/pause, reset/reference selection and the unmodified Ridge/Whiteout start counts. It saves actual rendered contact and finish frames; not OS-level or human input. All stages use fixed 60 Hz simulation turns; measure host step-call time (not GPU duration), snapshot/readback including any wait, sample time and the separately lagged solver-reported GPU time/awake count. Authored free/held stock and actual moving powder >0.5 m/s are distinct from lagged solver awake, not proxy FPS. No change to native kernels, stock density, procedural generation, renderer backend or material models.

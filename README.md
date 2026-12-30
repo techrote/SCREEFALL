@@ -2,7 +2,7 @@
 
 **Surf the avalanche.** A downhill board game set on a mountain that breaks loose under you. Cut across a moving powder face, bank through a rock chute, hop a ridgeline, then land on snow that may no longer be where you left it. Alternate between riding with the slide and escaping onto firmer ground.
 
-**Status:** Three selectable native surf courses: Slate Bowl, Ridge Chute and Whiteout Cascade; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
+**Status:** Three selectable native surf courses, plus the opt-in/reference-comparable Flow Carve movement profile: Slate Bowl, Ridge Chute and Whiteout Cascade; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
 
 - **[Active epic: live avalanche surfing, rider roster and monumental descents](docs/SCREEFALL-EPIC-002.md)** · [tracking issue #2](https://github.com/techrote/SCREEFALL/issues/2)
 - [Original game design and milestones](docs/SCREEFALL-ROADMAP.md)
@@ -10,7 +10,11 @@
 - [Development journal](docs/SCREEFALL-JOURNAL.md)
 - [Original Granularity README](docs/GRANULARITY-README.md) and [artist guide](docs/START.md)
 
-## Three native descents
+## Flow Carve (new default on native launch)
+
+Use **A/D** or arrows to turn the actual held-grain board, **W/Up** to flatten the edge for a sideslip, **Q** to straighten the heading gradually, **S/Down** to brake relative to the sampled support, and **Space** to drop/hop. The moving powder must actually support the board to entrain it; airborne movement retains acquired horizontal momentum rather than being pulled by distant grains. **M** explicitly resets the current course and switches between Flow Carve and the original Reference controls. **C** cycles camera without changing heading, **P** pauses, **R** retries. The new profile is still a bounded kinematic controller coupled to real native powder observations, not solved rigid-body/torque dynamics. The HUD distinguishes real total grains, authored movable stock and actually moving powder. Windows CUDA/GDI shared-input witness 18/18, pure motion 12/12 and applicable original Slate shared-input check 16/16; no foreground human input claim. See [build guide](docs/SCREEFALL-BUILD.md) for exact witness command and [journal](docs/SCREEFALL-JOURNAL.md) for evidence.
+
+## Three native descents (Reference controls below)
 
 Select 1 for Slate Bowl, 2 for Ridge Chute, or 3 for Whiteout Cascade. Slate: launch on a fixed rock shelf and carve into a sheet of real simulated snow. Hold A/D or the arrows to cross the fall line, brake with S/Down, Space to hop, C for overview/rider/plan views, P to pause, R to retry. Actual moving powder changes footing, drag and edge response; the board is still kinematic, not a solved snowboard rigid body. Catch a clear landing or wipe out and retry quickly. The snow must do something to the ride, and the ride must leave a visible wake. Whiteout adds a 13.15 m descent with two actual snow charges, a lower cornice released by the rider crossing the upper lip, ice and scree banks, and the choice of a quick hop-and-recover line or braking into the moving powder. The amber cornice trigger and teal outlet marks distinguish the intercept from a fast descent; the surf clock rewards actual nearby flowing grains only while the board is grounded and moving. Moving-contact time also counts a stationary board. No salvage objective or prerecorded avalanche.
 

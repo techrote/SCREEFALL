@@ -1,21 +1,31 @@
 #pragma once
 #include "sim.h"
+#include "screefall_motion.h"
 namespace screefall {
 enum class Course { SlateBowl, RidgeChute, Whiteout };
 enum class Result { Ready, Riding, Finished, Wipeout };
-struct Input { float steer=0; bool brake=false; bool hop=false; };
+struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; };
 struct Frame {
     Result result=Result::Ready;
     Vec3 board{};
     float speed=0, lateral=0, snowTravel=0, localSnow=0, score=0;
     float support=0, flow=0, drift=0, edge=1, vertical=0;
     bool airborne=false; unsigned hops=0, landings=0;
+    // Measured observations and separate new-profile controller state.
+    float planarSpeed=0, heading=0, slip=0, carrierX=0, carrierZ=0;
+    unsigned supportSamples=0, movingPowder=0, sampledTotal=0, authoredFree=0, authoredPinned=0;
+    unsigned solverAwake=0, solverSubsteps=0;
+    float stepCallMs=0, snapshotMs=0, sampleMs=0, solverGpuMs=0;
+    bool solverStatsAvailable=false;
     unsigned ticks=0, snowPast=0, snowCount=0, secondRelease=0;
 };
 float terrain(float x,float z,Course course=Course::SlateBowl);
 float courseStart(Course course); float courseFinish(Course course); float courseWidth(Course course);
 class Ride {
     Course course_;
+    Profile profile_;
+    CarveMotion carve_{};
+    unsigned authoredPinned_=0;
     Scene scene_;
     Sim sim_;
     Frame f_;
@@ -23,8 +33,10 @@ class Ride {
     float startMean_=0; bool feedback_=true;
     void sample();
 public:
-    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl);
+    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference);
     Course course() const {return course_;}
+    Profile profile() const {return profile_;}
+    void selectProfile(Profile profile) {profile_=profile;reset();}
     void reset();
     void drop();
     void advance(Input input={});

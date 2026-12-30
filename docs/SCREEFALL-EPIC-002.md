@@ -25,6 +25,10 @@
 9. Physical-state derived performance, tricks and flow, not trigger-only rewards.
 10. Editable and eventually procedural avalanche sandbox.
 
+### Implementation status (18:57 wake)
+
+Initial Stage 0/1 increment implemented: Flow Carve selectable vs Reference, actual board yaw, support-relative slip/brake, flat/straighten controls, finite native stock/timing observations. CPU 12/12, native changed control/GDI 18/18; one directly affected Reference shared-handler witness 16/16. See [dated journal](SCREEFALL-JOURNAL.md#epic-002-stage-01--flow-carve-native-first-increment-1857-wake-30-dec). Stage boxes remain open until their complete acceptance requirements, including useful owner feedback or honest limitations. Next practical Stage 2/3 dependency is genuinely larger native stock with meaningful carrier intercept, better support/landing observation and scale measurement, not another unchanged Slate route.
+
 ## 2. Preserve and understand the baseline
 
 Source-pinned checkpoint before this plan: `4898aa4621b98fdc44717dfc59db1ac7b374fc9d` on branch `dot/slate-bowl-native`. Granularity-Hyper donor `cbdf62260417525539e553c23d2a40378c68aca9` (Granularity 0.3.5 lineage). The retained Windows evaluator is the SM75 CUDA/GDI build, not a native Vulkan product or AMD qualification.

@@ -1,6 +1,7 @@
 #include "screefall.h"
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 namespace screefall {
 namespace {
 constexpr float r=.035f,pitch=.069f;
@@ -110,12 +111,13 @@ Scene makeScene(bool withBoard,Course course) {
     return s;
 }
 }
-Ride::Ride(bool withBoard,bool feedback,Course course):course_(course),scene_(makeScene(withBoard,course)),feedback_(feedback) {
+Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile):course_(course),profile_(profile),scene_(makeScene(withBoard,course)),feedback_(feedback) {
+    for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
     sim_.load(scene_,true);
     reset();
 }
 void Ride::reset(){
-    sim_.reset(); f_={};f_.board=scene_.grips[1].center;
+    sim_.reset(); f_={};carve_={};f_.board=scene_.grips[1].center;
     sim_.snapshot(particles_,true);
     startMean_=0;unsigned n=0;
     for(auto& p:particles_)if(p.material==snow){startMean_+=p.position.x;++n;}
@@ -123,11 +125,12 @@ void Ride::reset(){
 }
 void Ride::drop(){if(f_.result==Result::Ready)f_.result=Result::Riding;}
 void Ride::sample(){
-    f_.snowCount=f_.snowPast=0;float total=0,vx=0,vz=0;unsigned near=0;
+    f_.snowCount=f_.snowPast=f_.movingPowder=0;float total=0,vx=0,vz=0;unsigned near=0;
+    f_.sampledTotal=unsigned(particles_.size());f_.authoredPinned=authoredPinned_;f_.authoredFree=unsigned(scene_.pos.size())-authoredPinned_;
     std::vector<float> supports;
     const float ground=terrain(f_.board.x,f_.board.z,course_);
     for(const auto& p:particles_)if(p.material==snow) {
-        ++f_.snowCount;total+=p.position.x;f_.snowPast+=p.position.x>(course_==Course::Whiteout?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
+        ++f_.snowCount;f_.movingPowder+=p.velocity.x*p.velocity.x+p.velocity.y*p.velocity.y+p.velocity.z*p.velocity.z>.25f;total+=p.position.x;f_.snowPast+=p.position.x>(course_==Course::Whiteout?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
         if(std::abs(p.position.x-f_.board.x)<.31f && std::abs(p.position.z-f_.board.z)<.23f &&
            std::abs(p.position.y-f_.board.y)<.29f) {
             ++near;vx+=p.velocity.x;vz+=p.velocity.z;
@@ -140,7 +143,7 @@ void Ride::sample(){
     f_.localSnow=float(near);
     f_.flow=near?vx/near:0;f_.drift=near?vz/near:0;
     // Use a bounded upper quartile, not a single stray ballistic grain.
-    f_.support=0;
+    f_.support=0;f_.supportSamples=unsigned(supports.size());
     if(supports.size()>=6){
         auto q=supports.begin()+3*supports.size()/4;
         std::nth_element(supports.begin(),q,supports.end());
@@ -164,8 +167,27 @@ void Ride::advance(Input input){
         // Real banked topography plus grain readback; still a capped kinematic approximation.
         const float grade=(terrain(f_.board.x-.025f,f_.board.z,course_)-terrain(f_.board.x+.025f,f_.board.z,course_))/.05f;
         if(input.hop&&!f_.airborne){f_.airborne=true;f_.vertical=2.2f;++f_.hops;}
+        const float gradeZ=(terrain(f_.board.x,f_.board.z-.025f,course_)-terrain(f_.board.x,f_.board.z+.025f,course_))/.05f;
+        if(profile_==Profile::Reference){
         f_.speed=std::clamp(f_.speed+dt*(std::clamp((whiteout?3.7f:2.65f)+grade*1.3f,1.8f,whiteout?4.8f:3.8f)-(scree?1.1f:0.f)-.45f*f_.speed-1.55f*powder+flowBoost-(input.brake&&!f_.airborne?5.f:0.f)-.75f*std::abs(input.steer)*f_.edge),0.f,whiteout?5.3f:3.4f);
         f_.lateral+=dt*(input.steer*3.2f*f_.edge-f_.lateral*(f_.airborne?1.1f:3.f)+(feedback_&&!f_.airborne?f_.drift*powder*.75f:0.f));
+        }else{
+            const float bite=(ice?.68f:scree?1.05f:1.f)-.42f*powder;
+            const CarveSurface surface{!f_.airborne,grade,gradeZ,powder,
+                feedback_?f_.flow:0.f,feedback_?f_.drift:0.f,bite,
+                feedback_?f_.supportSamples:0u};
+            carve_=advanceCarve(carve_,surface,{input.steer,input.brake,input.flat,input.straighten});
+            // Integrate world velocity once; yaw is independent of the camera.
+            f_.speed=carve_.x;f_.lateral=carve_.z;f_.heading=carve_.heading;
+            f_.slip=carve_.slip;f_.carrierX=carve_.carrierX;f_.carrierZ=carve_.carrierZ;
+            f_.edge=f_.airborne?.15f:(input.flat?.12f:bite);
+            // Rotate the actual held-grain board around approximate slope normal.
+            // Its initial plate shape already contains the course's downhill tilt.
+            const float inv=1.f/std::sqrt(1.f+grade*grade+gradeZ*gradeZ);
+            const float swing=std::sin(-f_.heading*.5f)*inv;
+            p.grips[1].rotation={grade*swing,swing,gradeZ*swing,std::cos(f_.heading*.5f)};
+        }
+        f_.planarSpeed=std::hypot(f_.speed,f_.lateral);
         f_.board.x+=dt*f_.speed;
         f_.board.z+=dt*f_.lateral;
         float rest=terrain(f_.board.x,f_.board.z,course_)+.11f+(feedback_?.65f*f_.support:0.f);
@@ -174,7 +196,7 @@ void Ride::advance(Input input){
             f_.board.y+=dt*f_.vertical;
             if(f_.vertical<=0&&f_.board.y<=rest){f_.airborne=false;f_.vertical=0;f_.board.y=rest;++f_.landings;}
         }else{f_.vertical=0; f_.board.y+=std::clamp(rest-f_.board.y,-.04f,.04f);}
-        f_.score+=dt*f_.speed*(1.f+.5f*std::abs(input.steer));
+        f_.score+=profile_==Profile::Reference?dt*f_.speed*(1.f+.5f*std::abs(input.steer)):dt*f_.planarSpeed;
         p.grips[0].center.y+=std::min(1.25f,f_.ticks*.035f);
         p.grips[1].center=f_.board;
         if(whiteout){
@@ -182,17 +204,27 @@ void Ride::advance(Input input){
             if(f_.secondRelease)p.grips[2].center.y+=std::min(1.50f,(f_.ticks-f_.secondRelease)*.04f);
         }
         bool hitRock=false;
-        if(f_.speed>1.2f)for(const auto& grain:particles_)if(grain.material==rock&&
+        if((profile_==Profile::Reference?f_.speed:f_.planarSpeed)>1.2f)for(const auto& grain:particles_)if(grain.material==rock&&
             grain.position.y>terrain(grain.position.x,grain.position.z,course_)+.05f&&
             std::abs(grain.position.x-f_.board.x)<.20f&&std::abs(grain.position.z-f_.board.z)<.14f&&
             std::abs(grain.position.y-f_.board.y)<.10f){hitRock=true;break;}
-        if(std::abs(f_.board.z)>courseWidth(course_) || hitRock)
+        if(std::abs(f_.board.z)>courseWidth(course_) || hitRock || (profile_==Profile::FlowCarve && f_.board.x<scene_.boxMin.x+.20f))
             f_.result=Result::Wipeout;
         else if(f_.board.x>=courseFinish(course_)) f_.result=Result::Finished;
     }
     std::copy_n(scene_.mat,kMaxMaterials,p.mat);
+    using clock=std::chrono::steady_clock;
+    auto now=clock::now();
+    auto ms=[&]{const auto next=clock::now();const float elapsed=std::chrono::duration<float,std::milli>(next-now).count();now=next;return elapsed;};
     sim_.step(p,scene_.substeps);
+    f_.stepCallMs=ms();
     sim_.snapshot(particles_,true);
+    f_.snapshotMs=ms();
     sample();
+    f_.sampleMs=ms();
+    const auto stats=sim_.stats(); // solver readout is lagged, not this exact tick
+    f_.solverAwake=stats.awake;f_.solverGpuMs=stats.gpuMs;
+    f_.solverSubsteps=unsigned(std::max(0,stats.gpuSubsteps));
+    f_.solverStatsAvailable=stats.gpuSubsteps>0;
 }
 }
