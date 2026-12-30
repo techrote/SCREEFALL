@@ -4,52 +4,168 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include "screefall.h"
 namespace {
 using screefall::Result;
+enum class Camera { Overview, Rider, Plan };
 struct View {
  std::unique_ptr<screefall::Ride> ride;
- bool left=false,right=false,brake=false;
+ bool left=false,right=false,brake=false,hop=false,paused=false;
+ Camera camera=Camera::Overview;
  double carry=0;
  std::chrono::steady_clock::time_point last=std::chrono::steady_clock::now();
+ void clear(){left=right=brake=hop=false;carry=0;}
+ void focusLost(){clear();paused=true;}
+ void key(WPARAM k,bool down,bool repeat=false) {
+  if(k==VK_LEFT||k=='A')left=down;
+  if(k==VK_RIGHT||k=='D')right=down;
+  if(k==VK_DOWN||k=='S')brake=down;
+  if(!down||repeat)return;
+  if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();}else if(!paused)hop=true;}
+  if(k=='P'){paused=!paused;clear();}
+  if(k=='C')camera=Camera((int(camera)+1)%3);
+  if(k=='R'){clear();paused=false;camera=Camera::Overview;ride->reset();}
+ }
+ void step(){if(!paused){ride->advance({float(right)-float(left),brake,hop});hop=false;}}
+ void render(HDC dc,int w,int h) {
+  if(w<1||h<1)return;
+  RECT rect{0,0,w,h};
+  auto fill=[&](RECT r,COLORREF color){auto b=CreateSolidBrush(color);FillRect(dc,&r,b);DeleteObject(b);};
+  for(int y=0;y<h;y+=12){int k=24*y/std::max(h,1);fill({0,y,w,std::min(y+12,h)},RGB(11+k/2,24+k,39+k));}
+  auto f=ride->frame();
+  const bool plan=camera==Camera::Plan,follow=camera==Camera::Rider;
+  float scale=std::max(10.f,std::min(w/(follow?4.f:9.3f),(h-170)/(plan?3.8f:(follow?2.9f:4.2f))));
+  const float cx=follow?f.board.x:0.f,cy=follow?f.board.y:1.65f,cz=follow?f.board.z:0.f;
+  auto project=[&](Vec3 p)->POINT{
+   return {LONG(w*.50f+scale*(p.x-cx+(plan?0.f:.38f*(p.z-cz)))),
+           LONG(h*.51f+scale*(plan?(p.z-cz):(-.72f*(p.y-cy)+.78f*(p.z-cz))))};};
+  auto line=[&](POINT a,POINT b,COLORREF color,int width){auto pen=CreatePen(PS_SOLID,width,color);auto prev=SelectObject(dc,pen);MoveToEx(dc,a.x,a.y,nullptr);LineTo(dc,b.x,b.y);SelectObject(dc,prev);DeleteObject(pen);};
+  // Actual fixed grain-bed silhouette, guide lines and start/finish embedded in the slope.
+  for(int j=0;j<5;j++) {
+   float z=-1.35f+j*.675f;
+   for(int i=0;i<64;i++){float x=-2.9f+i*.1f;
+    line(project({x,screefall::terrain(x,z)-.06f,z}),project({x+.1f,screefall::terrain(x+.1f,z)-.06f,z}),RGB(36,67,84),2);}
+  }
+  std::vector<const ParticleSample*> order;std::vector<float> powderX;
+  for(auto& p:ride->particles()){order.push_back(&p);if(p.material==0)powderX.push_back(p.position.x);}
+  float frontier=-2.9f; if(!powderX.empty()){auto front=powderX.begin()+powderX.size()*95/100;std::nth_element(powderX.begin(),front,powderX.end());frontier=*front;}
+  std::stable_sort(order.begin(),order.end(),[&](auto a,auto b){
+   return plan?a->position.y<b->position.y:a->position.z+.15f*a->position.y-.2f*a->position.x<b->position.z+.15f*b->position.y-.2f*b->position.x;});
+  HBRUSH brushes[4][5]{};
+  for(int i=0;i<4;i++)for(int j=0;j<5;j++){
+   const auto c=ride->scene().mat[i].color;
+   const float k=.66f+.085f*j;
+   brushes[i][j]=CreateSolidBrush(RGB(int(c[0]*255*k),int(c[1]*255*k),int(c[2]*255*k)));
+  }
+  auto op=SelectObject(dc,GetStockObject(NULL_PEN));auto ob=GetCurrentObject(dc,OBJ_BRUSH);
+  for(auto* p:order){auto q=project(p->position);int r=std::max(1,int(scale*p->radius+.5f));
+   if(p->material>=4||q.x<-r||q.x>w+r||q.y<-r||q.y>h+r)continue;
+   int shade=std::clamp(int((p->position.y-.5f)*1.7f),0,4);
+   if(p->material==0)shade=std::clamp(3+int(p->velocity.x*.7f),0,4);
+   SelectObject(dc,brushes[p->material][shade]);Ellipse(dc,q.x-r,q.y-r,q.x+r+1,q.y+r+1);}
+  SelectObject(dc,ob);SelectObject(dc,op);for(auto& row:brushes)for(auto b:row)DeleteObject(b);
+  for(int i=0;i<13;i++) {float z=-1.3f+i*.2f;
+   line(project({3.15f,screefall::terrain(3.15f,z)+.14f,z}),project({3.15f,screefall::terrain(3.15f,z+.2f)+.14f,z+.2f}),i%2?RGB(255,198,90):RGB(232,240,244),4);}
+  auto rider=project(f.board);
+  auto ground=project({f.board.x,screefall::terrain(f.board.x,f.board.z),f.board.z});
+  if(f.airborne)line(rider,ground,RGB(250,218,143),1);
+  const int marker=follow?25:18;line(rider,{rider.x,rider.y-marker},RGB(255,191,76),3);
+  POINT triangle[3]={{rider.x-6,rider.y-marker-5},{rider.x+6,rider.y-marker-5},{rider.x,rider.y-marker+4}};
+  auto b=CreateSolidBrush(RGB(255,191,76));auto prev=SelectObject(dc,b);auto pen=SelectObject(dc,GetStockObject(NULL_PEN));Polygon(dc,triangle,3);SelectObject(dc,pen);SelectObject(dc,prev);DeleteObject(b);
+  // Compact header, telemetry, objective and relative avalanche frontier. Units reflect real sampled state.
+  fill({0,0,w,94},RGB(12,24,34));fill({0,h-70,w,h},RGB(14,28,40));
+  SetBkMode(dc,TRANSPARENT);
+  auto font=CreateFontW(26,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+  auto small=CreateFontW(17,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+  auto oldFont=SelectObject(dc,font);
+  auto label=[&](int x,int y,const std::wstring& s,COLORREF color){SetTextColor(dc,color);TextOutW(dc,x,y,s.c_str(),int(s.size()));};
+  const wchar_t* state=paused?L"PAUSED":f.result==Result::Ready?L"READY / DROP IN":f.result==Result::Finished?L"FINISH / R TO RIDE AGAIN":f.result==Result::Wipeout?L"WIPEOUT / R TO RETRY":f.airborne?L"AIRBORNE":L"RIDING";
+  label(20,10,L"SCREEFALL  /  SLATE BOWL",RGB(232,244,252));
+  label(std::max(420,w-385),10,state,f.result==Result::Wipeout?RGB(255,111,80):RGB(255,195,110));
+  SelectObject(dc,small);
+  label(20,46,L"Space: drop / hop    A D or arrows: edge    S/Down: brake    C: view    P: pause    R: retry",RGB(167,208,226));
+  label(20,69,follow?L"RIDER VIEW":plan?L"PLAN VIEW":L"OVERVIEW",RGB(118,163,188));
+  wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
+       f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
+  label(20,h-61,stats,RGB(221,237,242));
+  const int bar0=20,bar1=std::max(21,w-20),y=h-23;
+  fill({bar0,y,bar1,y+7},RGB(39,62,77));
+  auto pos=[&](float x){return bar0+int((bar1-bar0)*std::clamp((x+2.9f)/6.05f,0.f,1.f));};
+  fill({bar0,y,pos(frontier),y+7},RGB(128,192,223));
+  fill({pos(f.board.x)-3,y-4,pos(f.board.x)+4,y+11},RGB(255,187,63));
+  swprintf_s(stats,L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
+  label(20,h-42,stats,RGB(157,199,220));
+  SelectObject(dc,oldFont);DeleteObject(font);DeleteObject(small);
+ }
  void paint(HWND wnd) {
   RECT rect;GetClientRect(wnd,&rect); PAINTSTRUCT ps;HDC dc=BeginPaint(wnd,&ps);
   int w=rect.right,h=rect.bottom;if(w<1||h<1){EndPaint(wnd,&ps);return;}
   auto buf=CreateCompatibleDC(dc);auto bmp=CreateCompatibleBitmap(dc,w,h);auto old=SelectObject(buf,bmp);
-  auto fill=[&](RECT r,COLORREF color){auto b=CreateSolidBrush(color);FillRect(buf,&r,b);DeleteObject(b);};
-  fill(rect,RGB(13,28,42));
-  float scale=std::min(w/8.4f,(h-110)/4.7f);
-  auto project=[&](Vec3 p)->POINT{return {LONG(w*.48f+scale*(p.x+.63f*p.z)),LONG(h*.79f-scale*(p.y-.43f*p.z))};};
-  auto line=[&](POINT a,POINT b,COLORREF color,int width){auto pen=CreatePen(PS_SOLID,width,color);auto prev=SelectObject(buf,pen);MoveToEx(buf,a.x,a.y,nullptr);LineTo(buf,b.x,b.y);SelectObject(buf,prev);DeleteObject(pen);};
-  for(int j=0;j<5;j++) {
-   float z=-1.35f+j*.675f;
-   for(int i=0;i<64;i++){float x=-2.9f+i*.1f;
-    line(project({x,screefall::terrain(x,z)-.06f,z}),project({x+.1f,screefall::terrain(x+.1f,z)-.06f,z}),RGB(37,66,86),2);}
-  }
-  auto f=ride->frame();
-  std::vector<const ParticleSample*> order;
-  for(auto& p:ride->particles())order.push_back(&p);
-  std::stable_sort(order.begin(),order.end(),[](auto a,auto b){return a->position.z+.15f*a->position.y-.2f*a->position.x<b->position.z+.15f*b->position.y-.2f*b->position.x;});
-  std::array<HBRUSH,8> brushes{};
-  for(int i=0;i<ride->scene().matCount;i++){auto c=ride->scene().mat[i].color; brushes[i]=CreateSolidBrush(RGB(c[0]*255,c[1]*255,c[2]*255));}
-  auto op=SelectObject(buf,GetStockObject(NULL_PEN));auto ob=GetCurrentObject(buf,OBJ_BRUSH);
-  for(auto* p:order){auto q=project(p->position);int r=std::max(1,int(scale*p->radius+.5f));SelectObject(buf,brushes[p->material]);Ellipse(buf,q.x-r,q.y-r,q.x+r+1,q.y+r+1);}
-  SelectObject(buf,ob);SelectObject(buf,op);for(auto b:brushes)if(b)DeleteObject(b);
-  auto finish=project({3.15f,screefall::terrain(3.15f,-1.3f)+.12f,-1.3f});
-  line(finish,project({3.15f,screefall::terrain(3.15f,1.3f)+.12f,1.3f}),RGB(238,182,72),3);
-  auto rider=project(f.board);line(rider,{rider.x,rider.y-22},RGB(255,206,123),3);
-  SetBkMode(buf,TRANSPARENT);auto font=SelectObject(buf,GetStockObject(DEFAULT_GUI_FONT));
-  auto label=[&](int x,int y,const std::wstring& s,COLORREF c){SetTextColor(buf,c);TextOutW(buf,x,y,s.c_str(),int(s.size()));};
-  label(18,18,L"SCREEFALL  /  SLATE BOWL",RGB(224,241,251));
-  label(18,40,L"Space: drop into avalanche  |  Left/right: lean  |  Down: brake  |  R: retry",RGB(138,191,221));
-  const wchar_t* state=f.result==Result::Ready?L"READY":f.result==Result::Riding?L"RIDING":f.result==Result::Finished?L"FINISHED":L"WIPEOUT";
-  std::wstring hud=std::wstring(state)+L"  |  Speed "+std::to_wstring(int(f.speed*10)/10.f).substr(0,3)+L" m/s  |  Flow past gate "+std::to_wstring(f.snowPast)+L"  |  Score "+std::to_wstring(int(f.score*100));
-  label(18,h-38,hud,RGB(242,198,119));SelectObject(buf,font);
+  render(buf,w,h);
   BitBlt(dc,0,0,w,h,buf,0,0,SRCCOPY);SelectObject(buf,old);DeleteObject(bmp);DeleteDC(buf);EndPaint(wnd,&ps);
  }
+ bool save(const std::filesystem::path& path) {
+  const int w=1120,h=760;
+  BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=w;bi.bmiHeader.biHeight=-h;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
+  void* data=nullptr;auto dc=CreateCompatibleDC(nullptr);auto bmp=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&data,nullptr,0);
+  if(!dc||!bmp||!data){if(bmp)DeleteObject(bmp);if(dc)DeleteDC(dc);return false;}
+  auto old=SelectObject(dc,bmp);render(dc,w,h);GdiFlush();
+  BITMAPFILEHEADER fh{};fh.bfType=0x4d42;fh.bfOffBits=sizeof(fh)+sizeof(BITMAPINFOHEADER);fh.bfSize=fh.bfOffBits+w*h*4;
+  FILE* out=nullptr;_wfopen_s(&out,path.c_str(),L"wb");bool ok=false;
+  if(out){ok=fwrite(&fh,sizeof(fh),1,out)==1 && fwrite(&bi.bmiHeader,sizeof(bi.bmiHeader),1,out)==1 && fwrite(data,w*h*4,1,out)==1;fclose(out);}
+  SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);return ok;
+ }
 };
+int witness(std::filesystem::path dir){
+ std::filesystem::create_directories(dir);
+ View v;v.ride=std::make_unique<screefall::Ride>();
+ unsigned tests=0,fail=0;
+ auto test=[&](bool pass,const char* name){++tests;if(!pass){++fail;std::fprintf(stderr,"FAIL %s\n",name);}};
+ test(v.save(dir/L"01-ready.bmp"),"ready frame");
+ auto trace=[&](View& a,bool capture){
+  a.key(VK_SPACE,true);a.key(VK_SPACE,false);
+  a.key('A',true);
+  float maxSupport=0,maxFlow=0,peakY=0;
+  for(int i=0;i<720&&a.ride->frame().result==Result::Riding;++i){
+   if(i==25)a.key('A',false);
+   if(i==43){a.key(VK_SPACE,true);a.key(VK_SPACE,false);}
+   if(i==55&&capture){a.key('C',true);test(a.save(dir/L"02-hop-rider.bmp"),"hop frame");}
+   if(i==120&&capture){a.key('C',true);test(a.save(dir/L"03-plan.bmp"),"plan frame");}
+   a.step();auto f=a.ride->frame();
+   maxSupport=std::max(maxSupport,f.support);maxFlow=std::max(maxFlow,f.flow);
+   peakY=std::max(peakY,f.board.y-screefall::terrain(f.board.x,f.board.z));
+  }
+  auto f=a.ride->frame();
+  std::printf("ride result=%d ticks=%u x=%.3f z=%.3f speed=%.3f snow=%u/%u h=%.3f maxFlow=%.3f maxSupport=%.3f hops=%u landings=%u\n",int(f.result),f.ticks,f.board.x,f.board.z,f.speed,f.snowPast,f.snowCount,peakY,maxFlow,maxSupport,f.hops,f.landings);
+  if(capture){
+   test(maxSupport>.08f&&maxFlow>.4f,"actual sampled powder support and flow");
+   test(peakY>.40f,"airborne board clearance");
+   unsigned escaped=0,bad=0;
+   for(const auto& p:a.ride->particles()){
+    bad+=!(std::isfinite(p.position.x)&&std::isfinite(p.position.y)&&std::isfinite(p.position.z));
+    if(p.material==0)escaped+=p.position.x<-2.97f||p.position.y<screefall::terrain(p.position.x,p.position.z)-.16f;
+   }
+   std::printf("finish powder escaped uphill or beneath slope=%u; nonfinite=%u; particles=%zu\n",escaped,bad,a.ride->particles().size());
+   test(bad==0&&f.snowCount==2544,"finite particles, retained powder identity count");
+   test(escaped<26,"at least 99 percent powder stays above mountain/in uphill bound");
+  }
+  return f;
+ };
+ auto live=trace(v,true);test(live.result==Result::Finished,"finish");test(live.hops==1&&live.landings==1,"hop and real landing");
+ v.camera=Camera::Overview;test(v.save(dir/L"04-finish.bmp"),"finish frame");
+ v.key('R',true);test(v.ride->frame().ticks==0&&v.ride->frame().hops==0&&v.camera==Camera::Overview,"reset");
+ v.key(VK_SPACE,true);v.key('D',true);for(int i=0;i<6;i++)v.step();v.focusLost();auto before=v.ride->frame().ticks;for(int i=0;i<20;i++)v.step();test(v.ride->frame().ticks==before&&!v.right&&!v.hop,"focus pause");
+ v.key('P',true);test(!v.paused&&!v.right,"resume clean");
+ v.key('D',true);for(int i=0;i<180&&v.ride->frame().result==Result::Riding;i++)v.step();test(v.ride->frame().result==Result::Wipeout,"wipeout");test(v.save(dir/L"05-wipeout.bmp"),"wipeout frame");
+ View bare;bare.ride=std::make_unique<screefall::Ride>(true,false);auto baseline=trace(bare,false);
+ test(std::abs(int(live.ticks)-int(baseline.ticks))>2||std::abs(live.board.z-baseline.board.z)>.03f||std::abs(live.speed-baseline.speed)>.05f,"sampled feedback changed outcome");
+ std::printf("%u checks, %u failures\n",tests,fail);return fail?1:0;
+}
 LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
  if(msg==WM_NCCREATE)SetWindowLongPtrW(wnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
  auto* v=reinterpret_cast<View*>(GetWindowLongPtrW(wnd,GWLP_USERDATA));if(!v)return DefWindowProcW(wnd,msg,wp,lp);
@@ -59,25 +175,26 @@ LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
  case WM_ERASEBKGND:return 1;
  case WM_TIMER:{
   auto now=std::chrono::steady_clock::now();v->carry+=std::min(.075,std::chrono::duration<double>(now-v->last).count());v->last=now;
-  for(int i=0;i<3&&v->carry>=1./60;i++,v->carry-=1./60)v->ride->advance({float(v->right)-float(v->left),v->brake});
+  for(int i=0;i<3&&v->carry>=1./60;i++,v->carry-=1./60)v->step();
   v->carry=std::min(v->carry,.025);InvalidateRect(wnd,nullptr,FALSE);return 0;}
- case WM_KEYDOWN:
-  if(wp==VK_LEFT)v->left=true;if(wp==VK_RIGHT)v->right=true;if(wp==VK_DOWN)v->brake=true;
-  if(wp==VK_SPACE)v->ride->drop();if(wp=='R')v->ride->reset();if(wp==VK_ESCAPE)DestroyWindow(wnd);return 0;
- case WM_KEYUP:
-  if(wp==VK_LEFT)v->left=false;if(wp==VK_RIGHT)v->right=false;if(wp==VK_DOWN)v->brake=false;return 0;
- case WM_KILLFOCUS:v->left=v->right=v->brake=false;return 0;
+ case WM_KEYDOWN:if(wp==VK_ESCAPE){DestroyWindow(wnd);return 0;}v->key(wp,true,(lp&(1LL<<30))!=0);return 0;
+ case WM_KEYUP:v->key(wp,false);return 0;
+ case WM_KILLFOCUS:v->focusLost();return 0;
  case WM_DESTROY:KillTimer(wnd,1);PostQuitMessage(0);return 0;
  }
  }catch(const std::exception& e){MessageBoxA(wnd,e.what(),"SCREEFALL runtime error",MB_OK|MB_ICONERROR);DestroyWindow(wnd);return 0;}
  return DefWindowProcW(wnd,msg,wp,lp);
 }
 }
-int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR,int show)try{
+int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
+ std::wstring args=command;const std::wstring prefix=L"--witness ";
+ if(args.rfind(prefix,0)==0){auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
+  std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
+  return witness(path);}
  View v;v.ride=std::make_unique<screefall::Ride>();
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;
  auto wnd=CreateWindowExW(0,wc.lpszClassName,L"SCREEFALL - Slate Bowl",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1120,760,nullptr,nullptr,inst,&v);
  if(!wnd)return 2;ShowWindow(wnd,show);SetTimer(wnd,1,12,nullptr);
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}return int(m.wParam);
-}catch(const std::exception& e){MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
+}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}

@@ -29,7 +29,7 @@ One focused owner for one milestone; resume the same game branch, not a new desi
 
 ## First playable native checkpoint: Slate Bowl
 
-A separate **screefall-play.exe** uses the donor CUDA particle solver and a simple Win32/GDI isometric presentation. Space retracts the actual held-grain gate and begins the descent. Hold Left/Right to lean, Down to brake, R to reset, Escape to exit. A short (roughly 0.4 second) left lean after drop-in is one viable line, not a prescribed route. The board is a kinematic held-grain contact body; its speed responds to sampled local powder density, not integrated contact forces or torque. Both the original editor and its Vulkan build remain untouched.
+A separate **screefall-play.exe** uses the donor CUDA particle solver and a simple Win32/GDI isometric presentation. Space retracts the actual held-grain gate and begins the descent; after drop-in Space requests one hop (no key-repeat). Left/Right or A/D lean, Down/S brake, C switches overview/rider/plan views, P pauses, R resets, Escape exits. Losing focus clears all held actions and pauses. The board is a kinematic held-grain contact body; measured nearby powder support, velocity and density influence the stance and speed, not integrated contact forces or torque. A short left lean and a hop is one viable line, not a prescribed route. Both the original editor and its Vulkan build remain untouched.
 
 In a VS x64 Developer PowerShell with the CUDA toolkit on PATH:
 
@@ -40,4 +40,11 @@ ctest --test-dir build-screefall --output-on-failure
 .\build-screefall\screefall-play.exe
 ```
 
-The standalone test and playable build do not require Vulkan or editor submodules. This checkpoint is CUDA-only; AMD and the original Vulkan renderer have not been qualified. The game window is compiled but has not been manually played or visually reviewed. The headless witness shares its actual Ride implementation.
+The standalone test and playable build do not require Vulkan or editor submodules. This checkpoint is CUDA-only; AMD and the original Vulkan renderer have not been qualified. The game window is compiled and its actual shared action handler and GDI renderer are verified offscreen, without foreground OS input. The same command-line entry can produce five native captures, without opening a window:
+
+```powershell
+Start-Process .\build-screefall\screefall-play.exe -ArgumentList '--witness', 'surf-proof' -WindowStyle Hidden -Wait
+Get-Content surf-proof/witness.log
+```
+
+The two CTest cases exercise real CUDA. The viewer witness invokes the same key handler and render routine as the desktop window, including camera, focus-loss and reset, and writes BMPs. The witness is not an automated human-play score; it compares physical state and a deliberate feedback-disabled control.

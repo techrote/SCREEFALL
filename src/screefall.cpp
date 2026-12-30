@@ -34,6 +34,16 @@ Scene makeScene(bool withBoard) {
         float x=-2.90f+ix*pitch,z=iz*pitch;
         add(x,terrain(x,z),z,rock,kFlagPinned);
     }
+    // Retaining shelf at the uphill lip. Side berms have actual pinned contacts,
+    // keeping the released sheet on the mountain instead of falling off the mesh.
+    for(int iz=-20;iz<=20;iz++)for(int iy=1;iy<=9;iy++){
+        float x=-2.90f,z=iz*pitch;
+        add(x,terrain(x,z)+iy*pitch,z,rock,kFlagPinned);
+    }
+    for(int ix=0;ix<95;ix++)for(int side : {-1,1})for(int iy=1;iy<=3;iy++){
+        float x=-2.90f+ix*pitch,z=side*20*pitch;
+        add(x,terrain(x,z)+iy*pitch,z,rock,kFlagPinned);
+    }
     // Side outcrop in the lower bowl; a narrow passage remains on either side.
     for(int ix=0;ix<9;ix++)for(int iz=-3;iz<=3;iz++)for(int iy=1;iy<=3;iy++){
         float x=.55f+ix*pitch,z=iz*pitch;
@@ -55,7 +65,7 @@ Scene makeScene(bool withBoard) {
     return s;
 }
 }
-Ride::Ride(bool withBoard):scene_(makeScene(withBoard)) {
+Ride::Ride(bool withBoard,bool feedback):scene_(makeScene(withBoard)),feedback_(feedback) {
     sim_.load(scene_,true);
     reset();
 }
@@ -68,14 +78,29 @@ void Ride::reset(){
 }
 void Ride::drop(){if(f_.result==Result::Ready)f_.result=Result::Riding;}
 void Ride::sample(){
-    f_.snowCount=f_.snowPast=0;float total=0;unsigned near=0;
+    f_.snowCount=f_.snowPast=0;float total=0,vx=0,vz=0;unsigned near=0;
+    std::vector<float> supports;
+    const float ground=terrain(f_.board.x,f_.board.z);
     for(const auto& p:particles_)if(p.material==snow) {
         ++f_.snowCount;total+=p.position.x;f_.snowPast+=p.position.x>-.8f;
-        if(std::abs(p.position.x-f_.board.x)<.29f && std::abs(p.position.z-f_.board.z)<.23f &&
-           std::abs(p.position.y-f_.board.y)<.26f) ++near;
+        if(std::abs(p.position.x-f_.board.x)<.31f && std::abs(p.position.z-f_.board.z)<.23f &&
+           std::abs(p.position.y-f_.board.y)<.29f) {
+            ++near;vx+=p.velocity.x;vz+=p.velocity.z;
+        }
+        if(std::abs(p.position.x-f_.board.x)<.22f && std::abs(p.position.z-f_.board.z)<.15f &&
+           p.position.y>=ground-.035f && p.position.y<=f_.board.y+.13f)
+            supports.push_back(p.position.y+p.radius-ground);
     }
     f_.snowTravel=total/std::max(1u,f_.snowCount)-startMean_;
     f_.localSnow=float(near);
+    f_.flow=near?vx/near:0;f_.drift=near?vz/near:0;
+    // Use a bounded upper quartile, not a single stray ballistic grain.
+    f_.support=0;
+    if(supports.size()>=6){
+        auto q=supports.begin()+3*supports.size()/4;
+        std::nth_element(supports.begin(),q,supports.end());
+        f_.support=std::clamp(*q,0.f,.32f);
+    }
 }
 void Ride::advance(Input input){
     if(f_.result==Result::Finished||f_.result==Result::Wipeout)return;
@@ -86,16 +111,31 @@ void Ride::advance(Input input){
     if(f_.result==Result::Riding){
         ++f_.ticks;const float dt=1.f/60;
         input.steer=std::clamp(input.steer,-1.f,1.f);
-        const float powder=std::min(f_.localSnow/80.f,1.f);
-        f_.speed=std::clamp(f_.speed+dt*(3.1f-.45f*f_.speed-2.1f*powder-(input.brake?5.f:0.f)-.75f*std::abs(input.steer)),0.f,3.2f);
-        f_.lateral+=dt*(input.steer*3.2f-f_.lateral*3.f);
+        const float powder=feedback_?std::min(f_.localSnow/80.f,1.f):0.f;
+        f_.edge=f_.airborne?.15f:1.f-.42f*powder;
+        const float flowBoost=feedback_&&!f_.airborne?std::clamp(f_.flow-f_.speed,-1.5f,2.5f)*powder*.65f:0.f;
+        // Real banked topography plus grain readback; still a capped kinematic approximation.
+        const float grade=(terrain(f_.board.x-.025f,f_.board.z)-terrain(f_.board.x+.025f,f_.board.z))/.05f;
+        if(input.hop&&!f_.airborne){f_.airborne=true;f_.vertical=2.2f;++f_.hops;}
+        f_.speed=std::clamp(f_.speed+dt*(std::clamp(2.65f+grade*1.3f,1.8f,3.8f)-.45f*f_.speed-1.55f*powder+flowBoost-(input.brake&&!f_.airborne?5.f:0.f)-.75f*std::abs(input.steer)*f_.edge),0.f,3.4f);
+        f_.lateral+=dt*(input.steer*3.2f*f_.edge-f_.lateral*(f_.airborne?1.1f:3.f)+(feedback_&&!f_.airborne?f_.drift*powder*.75f:0.f));
         f_.board.x+=dt*f_.speed;
         f_.board.z+=dt*f_.lateral;
-        f_.board.y=terrain(f_.board.x,f_.board.z)+.11f;
+        float rest=terrain(f_.board.x,f_.board.z)+.11f+(feedback_?.65f*f_.support:0.f);
+        if(f_.airborne){
+            f_.vertical-=dt*8.5f;
+            f_.board.y+=dt*f_.vertical;
+            if(f_.vertical<=0&&f_.board.y<=rest){f_.airborne=false;f_.vertical=0;f_.board.y=rest;++f_.landings;}
+        }else{f_.vertical=0; f_.board.y+=std::clamp(rest-f_.board.y,-.04f,.04f);}
         f_.score+=dt*f_.speed*(1.f+.5f*std::abs(input.steer));
         p.grips[0].center.y+=std::min(1.25f,f_.ticks*.035f);
         p.grips[1].center=f_.board;
-        if(std::abs(f_.board.z)>1.19f || (f_.speed>1.2f && f_.board.x>.49f&&f_.board.x<1.16f&&std::abs(f_.board.z)<.23f))
+        bool hitRock=false;
+        if(f_.speed>1.2f)for(const auto& grain:particles_)if(grain.material==rock&&
+            grain.position.y>terrain(grain.position.x,grain.position.z)+.05f&&
+            std::abs(grain.position.x-f_.board.x)<.20f&&std::abs(grain.position.z-f_.board.z)<.14f&&
+            std::abs(grain.position.y-f_.board.y)<.10f){hitRock=true;break;}
+        if(std::abs(f_.board.z)>1.19f || hitRock)
             f_.result=Result::Wipeout;
         else if(f_.board.x>=finishX) f_.result=Result::Finished;
     }
