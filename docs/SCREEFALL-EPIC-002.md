@@ -176,3 +176,7 @@ Proposed distinct mountain families (adapt based on play and performance):
 ### 19:57 checkpoint
 
 Stage 3 first scale variant Whiteout XL: 15,620 powder and peak 9,845 actually moving; real measured release interlock, 12/12 native and 12/12 CPU, negative wall strike and reset evidence. Not the monumental mountain or a complete scale curve yet. Next focus support/landing and distinct rider archetype; see journal for exact evidence.
+
+### 20:57 checkpoint
+
+Stage 2/4 first different rider Skimmer verified with real 21-grain geometry and candidate-position support/landing classification. CPU15/15, native aligned+crosswise12/12, actual moving-bed landing3/3. Retains Flow Carve and Reference and all authored courses. Sampled contact still not continuous solver force. Next aim distinct monumental mountain (Stage 5) plus real stock and current variants, avoid repeating earlier routes. Detailed journal contains exact native evidence.

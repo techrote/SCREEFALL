@@ -87,3 +87,7 @@ The pure CPU test checks bounded heading/edge-release/braking/gravity/air/carrie
 ## Whiteout XL
 
 Select 4/F4. Amber line marks x=4.05 sensor, requiring at least 40 moving grains and prior second release. Native shared input and offscreen GDI test: `screefall-play.exe --xl-witness XLNativeFinal` (output logs and BMPs in specified directory); actual measured stock and solver timings, not FPS.
+
+## Skimmer
+
+K selects Skimmer or returns to Flow Carve at a reset boundary, M retains original controls. The actual compact collider has 21 grains vs 45 original, larger hop, lower drag, distinct slip/heading and candidate-position support from previous native snapshot. This is a bounded kinematic design. Run `screefall-play.exe --skimmer-witness SkimmerNative2` for aligned/crosswise counterexample, original geometry reset, and `screefall-play.exe --skimmer-powder-witness SkimmerPowder2` for actual moving-bed landing. Both produce logs and BMPs and use actual native CUDA, no OS foreground input. CPU suite is `screefall-motion-test.exe`.

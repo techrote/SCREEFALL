@@ -23,3 +23,7 @@ Built on [Granularity by msa206](https://github.com/msa206/Granularity) via [Gra
 ## Whiteout XL
 
 Press **4/F4** for 15,620 real powder grains and three physical cornices. The last opens when upstream moving powder triggers its sensor after the second release. Original three descents remain selectable. See the journal for native qualification and limitations.
+
+## Skimmer experimental rider
+
+**K** switches Flow Carve ↔ Skimmer (resets current course). A compact upturned 21-grain native board turns more quickly, slides more, hops higher and rewards aligned landings. Closing speed and sideways slip matter; a high-impact sideways touchdown can wipe out, while a straight landing on moving powder can recover. M retains Reference/Flow Carve. See build guide and native Ridge evidence.

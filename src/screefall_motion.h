@@ -5,7 +5,7 @@
 #include <cmath>
 
 namespace screefall {
-enum class Profile { Reference, FlowCarve };
+enum class Profile { Reference, FlowCarve, Skimmer };
 
 struct CarveMotion {
     float x=0, z=0, heading=0, slip=0, carrierX=0, carrierZ=0;
@@ -19,13 +19,17 @@ struct CarveCommand {
     float steer=0;
     bool brake=false, flat=false, straighten=false;
 };
+struct CarveTuning {float turn=1.9f, airTurn=.8f, lateral=5.2f, drag=.24f, flatDrag=.13f, powderDrag=.48f, brake=6.5f;};
+inline constexpr CarveTuning skimmerTuning{2.45f,1.35f,3.15f,.13f,.055f,.27f,4.6f};
+// Positive speed means closing onto the estimated moving support. Side slip is board-relative.
+inline bool skimmerHardLanding(float closing,float slip){return closing>5.3f || (closing>1.2f&&std::abs(slip)>1.6f);}
 inline constexpr float carveDt=1.f/60.f;
 inline float carveSpeed(const CarveMotion& v) { return std::hypot(v.x,v.z); }
-inline CarveMotion advanceCarve(CarveMotion v, const CarveSurface& s, CarveCommand c) {
+inline CarveMotion advanceCarve(CarveMotion v, const CarveSurface& s, CarveCommand c, CarveTuning tune={}) {
     constexpr float dt=carveDt;
     const float bite=std::clamp(s.bite,.15f,1.15f);
     c.steer=std::clamp(c.steer,-1.f,1.f);
-    const float headingRate=s.grounded?1.9f*(c.flat?.66f:bite):.8f;
+    const float headingRate=s.grounded?tune.turn*(c.flat?.66f:bite):tune.airTurn;
     if(c.straighten&&std::abs(c.steer)<.01f)
         v.heading-=std::clamp(v.heading,-headingRate*dt,headingRate*dt);
     else
@@ -53,15 +57,15 @@ inline CarveMotion advanceCarve(CarveMotion v, const CarveSurface& s, CarveComma
     const float side=-hz*rx+hx*rz;
     // Edge friction removes only a bounded lateral slip component in the
     // board-relative frame; a released edge permits a deliberate sideslip.
-    const float lateralRate=(c.flat?.48f:5.2f*bite);
+    const float lateralRate=(c.flat?.48f:tune.lateral*bite);
     const float removed=side*std::clamp(lateralRate*dt,0.f,1.f);
     rx+=hz*removed;
     rz-=hx*removed;
     const float relative=std::hypot(rx,rz);
     // Brake attenuates RELATIVE speed: a stopped board can still be carried
     // by a moving mass. No direct thrust or repeated carrier injection.
-    const float friction=(c.flat?.13f:.24f)+.48f*std::clamp(s.powder,0.f,1.f);
-    const float drag=(friction*relative+(c.brake?6.5f:0.f))*dt;
+    const float friction=(c.flat?tune.flatDrag:tune.drag)+tune.powderDrag*std::clamp(s.powder,0.f,1.f);
+    const float drag=(friction*relative+(c.brake?tune.brake:0.f))*dt;
     const float retain=relative>.0001f?std::max(0.f,relative-drag)/relative:0.f;
     v.x=v.carrierX+rx*retain;
     v.z=v.carrierZ+rz*retain;

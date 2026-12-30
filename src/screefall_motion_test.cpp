@@ -39,6 +39,11 @@ int main(){
  expect(v.heading>1.2f&&v.heading<=1.23f,"heading turn bounded");
  for(int i=0;i<180;++i)v=advanceCarve(v,flatGround,{0,false,false,true});
  expect(near(v.heading,0),"straighten is bounded continuous heading return");
+ auto sk=advanceCarve(side,flatGround,{},skimmerTuning);
+ expect(carveSpeed(sk)>carveSpeed(edged)&&std::abs(sk.slip)>std::abs(edged.slip),"skimmer retains more speed and lateral drift"); 
+ auto skAir=advanceCarve(start,air,{1,true,true,false},skimmerTuning);
+ expect(skAir.heading>flying.heading&&near(skAir.x,start.x)&&near(skAir.z,start.z),"skimmer faster air yaw, no free air propulsion");
+ expect(!skimmerHardLanding(2.f,.4f)&&skimmerHardLanding(5.8f,0)&&skimmerHardLanding(2.f,2.f)&&!skimmerHardLanding(.3f,2.f),"hard landing classification distinguishes aligned and sideways high impacts");
  std::printf("carve motion: %u checks, %u failures\n",tests,bad);
  return bad?1:0;
 }

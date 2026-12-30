@@ -10,7 +10,8 @@ struct Frame {
     Vec3 board{};
     float speed=0, lateral=0, snowTravel=0, localSnow=0, score=0;
     float support=0, flow=0, drift=0, edge=1, vertical=0;
-    bool airborne=false; unsigned hops=0, landings=0;
+    bool airborne=false; unsigned hops=0, landings=0, hardLandings=0, unplannedAir=0;
+    float landingClosing=0, landingSlip=0, contactHeight=0; unsigned landingSamples=0;
     // Measured observations and separate new-profile controller state.
     float planarSpeed=0, heading=0, slip=0, carrierX=0, carrierZ=0;
     unsigned supportSamples=0, movingPowder=0, sampledTotal=0, authoredFree=0, authoredPinned=0;
@@ -30,13 +31,13 @@ class Ride {
     Sim sim_;
     Frame f_;
     std::vector<ParticleSample> particles_;
-    float startMean_=0; bool feedback_=true;
+    float startMean_=0; bool feedback_=true, withBoard_=true;
     void sample();
 public:
     explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference);
     Course course() const {return course_;}
     Profile profile() const {return profile_;}
-    void selectProfile(Profile profile) {profile_=profile;reset();}
+    void selectProfile(Profile profile);
     void reset();
     void drop();
     void advance(Input input={});
