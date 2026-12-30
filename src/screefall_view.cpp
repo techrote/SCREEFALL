@@ -18,6 +18,10 @@ struct View {
  std::unique_ptr<screefall::Ride> ride;
  bool left=false,right=false,brake=false,hop=false,paused=false;
  Camera camera=Camera::Overview;
+ unsigned powderTicks=0,surfTicks=0;
+ void fresh(){powderTicks=surfTicks=0;}
+ bool contact() const {const auto& f=ride->frame();return !f.airborne&&f.localSnow>8&&f.flow>.5f;}
+ bool surfing() const {return contact()&&ride->frame().speed>.35f;}
  double carry=0;
  std::chrono::steady_clock::time_point last=std::chrono::steady_clock::now();
  void clear(){left=right=brake=hop=false;carry=0;}
@@ -30,10 +34,13 @@ struct View {
   if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();}else if(!paused)hop=true;}
   if(k=='P'){paused=!paused;clear();}
   if(k=='C')camera=Camera((int(camera)+1)%3);
-  if(k=='R'){clear();paused=false;camera=Camera::Overview;ride->reset();}
-  if(k=='1'||k=='2'||k=='3'||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();paused=false;camera=Camera::Overview;ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c);}
+  if(k=='R'){clear();fresh();paused=false;camera=Camera::Overview;ride->reset();}
+  if(k=='1'||k=='2'||k=='3'||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();fresh();paused=false;camera=Camera::Overview;ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c);}
  }
- void step(){if(!paused){ride->advance({float(right)-float(left),brake,hop});hop=false;}}
+ void step(){if(!paused){const bool riding=ride->frame().result==Result::Riding;
+  ride->advance({float(right)-float(left),brake,hop});hop=false;
+  if(riding){powderTicks+=contact();surfTicks+=surfing();}
+ }}
  void render(HDC dc,int w,int h) {
   if(w<1||h<1)return;
   RECT rect{0,0,w,h};
@@ -43,12 +50,22 @@ struct View {
   const auto course=ride->course();const bool ridge=course==Course::RidgeChute,whiteout=course==Course::Whiteout; const float leftBound=whiteout?-4.42f:ridge?-3.5f:-2.9f,finish=screefall::courseFinish(course),width=whiteout?2.f:ridge?1.72f:1.35f;
   auto t=[&](float x,float z){return screefall::terrain(x,z,course);};
   const bool plan=camera==Camera::Plan,follow=camera==Camera::Rider;
-  float scale=std::max(10.f,std::min(w/(follow?4.f:(whiteout?17.8f:ridge?12.6f:9.3f)),(h-170)/(plan?(whiteout?5.2f:ridge?4.4f:3.8f):(follow?2.9f:(whiteout?7.5f:ridge?5.2f:4.2f)))));
+  float scale=std::max(10.f,std::min(w/(follow?4.f:(whiteout?17.8f:ridge?12.6f:9.3f)),(h-218)/(plan?(whiteout?5.2f:ridge?4.4f:3.8f):(follow?2.9f:(whiteout?7.5f:ridge?5.2f:4.2f)))));
   const float cx=follow?f.board.x:(whiteout?2.7f:ridge?1.4f:0.f),cy=follow?f.board.y:(whiteout?4.f:ridge?2.5f:1.65f),cz=follow?f.board.z:0.f;
   auto project=[&](Vec3 p)->POINT{
    return {LONG(w*.50f+scale*(p.x-cx+(plan?0.f:.38f*(p.z-cz)))),
            LONG(h*.51f+scale*(plan?(p.z-cz):(-.72f*(p.y-cy)+.78f*(p.z-cz))))};};
   auto line=[&](POINT a,POINT b,COLORREF color,int width){auto pen=CreatePen(PS_SOLID,width,color);auto prev=SelectObject(dc,pen);MoveToEx(dc,a.x,a.y,nullptr);LineTo(dc,b.x,b.y);SelectObject(dc,prev);DeleteObject(pen);};
+  auto poly=[&](std::vector<POINT> pts,COLORREF color){auto b=CreateSolidBrush(color);auto ob=SelectObject(dc,b);auto op=SelectObject(dc,GetStockObject(NULL_PEN));Polygon(dc,pts.data(),int(pts.size()));SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(b);};
+  // Scenic silhouette behind live terrain; no extra colliders.
+  if(!plan){
+   poly({{0,h/2},{0,h*29/100},{w*12/100,h*17/100},{w*22/100,h*37/100},{w*36/100,h*20/100},{w*47/100,h*39/100},{w*61/100,h*15/100},{w*74/100,h*37/100},{w*87/100,h*27/100},{w,h*36/100},{w,h/2}},RGB(21,43,57));
+   poly({{0,h*66/100},{0,h*43/100},{w*10/100,h*36/100},{w*25/100,h*47/100},{w*39/100,h*31/100},{w*52/100,h*48/100},{w*70/100,h*34/100},{w*89/100,h*47/100},{w,h*41/100},{w,h*66/100}},RGB(26,50,65));
+   // Cutaway follows the actual terrain edge; not a simulated boundary.
+   std::vector<POINT> edge;for(int i=0;i<=80;++i){float x=leftBound+(finish+.35f-leftBound)*i/80;edge.push_back(project({x,t(x,width)-.055f,width}));}
+   auto base=edge;for(int i=80;i>=0;--i){auto p=edge[i];p.y+=int(scale*.33f);base.push_back(p);}poly(base,RGB(44,59,68));
+   for(int i=1;i<=80;++i){auto a=edge[i-1],b=edge[i];a.y+=int(scale*.22f);b.y+=int(scale*.22f);line(a,b,RGB(62,77,80),1);}
+  }
   // Actual fixed grain-bed silhouette, guide lines and start/finish embedded in the slope.
   for(int j=0;j<5;j++) {
    float z=-width+j*width*.5f;
@@ -75,14 +92,33 @@ struct View {
   SelectObject(dc,ob);SelectObject(dc,op);for(auto& row:brushes)for(auto b:row)if(b)DeleteObject(b);
   for(int i=0;i<16;i++) {float z=-width+i*width/8;
    line(project({finish,t(finish,z)+.14f,z}),project({finish,t(finish,z+width/8)+.14f,z+width/8}),i%2?RGB(255,198,90):RGB(232,240,244),4);}
+  // Mark actual trigger and interception apron; ground overlay only.
+  if(whiteout){
+   auto mark=[&](float x,float z0,float z1,COLORREF col){for(int i=0;i<10;i+=2){float a=z0+(z1-z0)*i/10,b=z0+(z1-z0)*(i+1)/10;line(project({x,t(x,a)+.14f,a}),project({x,t(x,b)+.14f,b}),col,3);}};
+   if(!f.secondRelease)mark(.35f,-width,width,RGB(255,196,91));
+   for(float x=3.9f;x<7.45f;x+=.55f){
+    float z=-.64f;auto a=project({x,t(x,z)+.15f,z}),b=project({x+.19f,t(x+.19f,z)+.15f,z});
+    line(a,b,RGB(113,233,218),2);
+    line(b,project({x+.07f,t(x+.07f,z-.10f)+.15f,z-.10f}),RGB(113,233,218),2);
+   }
+  }
   auto rider=project(f.board);
   auto ground=project({f.board.x,t(f.board.x,f.board.z),f.board.z});
   if(f.airborne)line(rider,ground,RGB(250,218,143),1);
-  const int marker=follow?25:18;line(rider,{rider.x,rider.y-marker},RGB(255,191,76),3);
+  // Readable stance over the actual contact board, not a new collision body.
+  auto boot=project({f.board.x+.02f,f.board.y+.12f,f.board.z});
+  if(!plan){auto hip=project({f.board.x+(brake?-.10f:.06f),f.board.y+.32f,f.board.z+f.lateral*.065f});
+   auto head=project({f.board.x+(brake?-.13f:.12f),f.board.y+.53f,f.board.z+f.lateral*.085f});
+   auto shoulder=project({f.board.x+.045f,f.board.y+.43f,f.board.z+f.lateral*.065f});
+   line(boot,hip,RGB(22,38,46),5);line(hip,head,RGB(234,162,76),7);
+   line(shoulder,project({f.board.x+.18f,f.board.y+.34f,f.board.z-.13f}),RGB(240,187,107),3);
+   line(shoulder,project({f.board.x-.15f,f.board.y+.34f,f.board.z+.13f}),RGB(240,187,107),3);
+   poly({{head.x-4,head.y-4},{head.x+4,head.y-4},{head.x+5,head.y+2},{head.x-3,head.y+3}},RGB(241,241,224));}
+  const int marker=follow?40:25;line(rider,{rider.x,rider.y-marker},RGB(255,191,76),1);
   POINT triangle[3]={{rider.x-6,rider.y-marker-5},{rider.x+6,rider.y-marker-5},{rider.x,rider.y-marker+4}};
   auto b=CreateSolidBrush(RGB(255,191,76));auto prev=SelectObject(dc,b);auto pen=SelectObject(dc,GetStockObject(NULL_PEN));Polygon(dc,triangle,3);SelectObject(dc,pen);SelectObject(dc,prev);DeleteObject(b);
   // Compact header, telemetry, objective and relative avalanche frontier. Units reflect real sampled state.
-  fill({0,0,w,94},RGB(12,24,34));fill({0,h-70,w,h},RGB(14,28,40));
+  fill({0,0,w,94},RGB(12,24,34));fill({0,h-112,w,h},RGB(14,28,40));
   SetBkMode(dc,TRANSPARENT);
   auto font=CreateFontW(26,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
   auto small=CreateFontW(17,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
@@ -93,14 +129,20 @@ struct View {
   label(std::max(420,w-385),10,state,f.result==Result::Wipeout?RGB(255,111,80):RGB(255,195,110));
   SelectObject(dc,small);
   label(20,46,L"1 Slate / 2 Ridge / 3 Whiteout   Space drop/hop   A/D lean   S brake   C camera   P pause   R retry",RGB(167,208,226));
-  label(20,69,whiteout?(f.secondRelease?L"CORNICE RELEASED  /  powder, pale ice, rust scree":L"WHITEOUT: pass the upper lip to release the lower cornice"):ridge?L"RIDGE: powder chute / pale raised firm shelf":(follow?L"RIDER VIEW":plan?L"PLAN VIEW":L"OVERVIEW"),RGB(118,163,188));
+  label(20,69,whiteout?(f.secondRelease?L"CORNICE OPEN  /  S slows you for the powder; steer left toward teal outlet":L"WHITEOUT  /  Amber lip releases the cornice; descend fast or wait for powder"):ridge?L"RIDGE: powder chute / pale raised firm shelf":(follow?L"RIDER VIEW":plan?L"PLAN VIEW":L"OVERVIEW"),RGB(118,163,188));
   wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
        f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
-  label(20,h-61,stats,RGB(221,237,242));
+  label(20,h-100,stats,RGB(221,237,242));
+  const wchar_t* mode=f.airborne?L"AIRBORNE":surfing()?L"SURFING MOVING POWDER":contact()?L"POWDER PASSING BOARD":brake?L"BRAKING / WAITING":f.localSnow>8?L"SETTLED POWDER":L"FIRM GROUND";
+  swprintf_s(stats,L"%ls   |   Surf %.2f s   |   Moving powder contact %.2f s",mode,surfTicks/60.f,powderTicks/60.f);
+  label(20,h-77,stats,surfing()?RGB(113,233,218):RGB(236,180,108));
+  if(whiteout&&f.result==Result::Finished)label(20,h-57,L"Find the moving-powder line for more surf time; R restarts both cornices.",RGB(167,208,226));
   const int bar0=20,bar1=std::max(21,w-20),y=h-23;
   fill({bar0,y,bar1,y+7},RGB(39,62,77));
   auto pos=[&](float x){return bar0+int((bar1-bar0)*std::clamp((x-leftBound)/(finish-leftBound),0.f,1.f));};
-  fill({bar0,y,pos(frontier),y+7},RGB(128,192,223));
+  if(!powderX.empty())fill({bar0,y,pos(frontier),y+7},RGB(128,192,223));
+  if(whiteout){fill({pos(.35f)-1,y-4,pos(.35f)+2,y+11},f.secondRelease?RGB(98,143,151):RGB(255,198,90));
+   fill({pos(3.6f)-1,y-2,pos(3.6f)+2,y+9},RGB(113,233,218));}
   fill({pos(f.board.x)-3,y-4,pos(f.board.x)+4,y+11},RGB(255,187,63));
   swprintf_s(stats,whiteout?L"Powder downstream of upper gate: %u / %u   |   %0.1f s   |   score %u":L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
   label(20,h-42,stats,RGB(157,199,220));
@@ -149,9 +191,10 @@ int whiteoutWitness(std::filesystem::path dir){
  std::printf("whiteout result=%d ticks=%u x=%.3f z=%.3f speed=%.3f peakflow=%.3f support=%.3f lateLocalTicks=%u movingLate=%u frontier=%.3f releaseTick=%u hops=%u landings=%u count=%u nonfinite=%u\n",int(f.result),f.ticks,f.board.x,f.board.z,maxSpeed,maxFlow,maxSupport,localLate,movingLate,furthest,f.secondRelease,f.hops,f.landings,f.snowCount,nonfinite);
  test(f.result==Result::Finished&&maxSpeed>3.5f,"high-speed finish");test(f.secondRelease&&movingLate>100&&furthest>5.5f,"genuine secondary moving front");test(f.hops==1&&f.landings==1,"one recovery landing");
  test(f.snowCount==start.snowCount&&!nonfinite,"finite retained powder");
- v.key('R',true);test(v.ride->frame().ticks==0&&!v.ride->frame().secondRelease&&v.ride->frame().snowCount==start.snowCount,"reset closes both releases");
+ const auto fastSurf=v.surfTicks,fastContact=v.powderTicks;
+ v.key('R',true);test(v.ride->frame().ticks==0&&!v.ride->frame().secondRelease&&v.ride->frame().snowCount==start.snowCount&&!v.surfTicks&&!v.powderTicks,"reset closes both releases and clears surf clock");
  v.key(VK_SPACE,true);
- unsigned waitAt=0,flowTicks=0;float localPeak=0,lateFlow=0,lateSupport=0;
+ unsigned waitAt=0,flowTicks=0;float localPeak=0,lateFlow=0,lateSupport=0;bool capturedSurf=false;
  for(int i=0;i<850&&v.ride->frame().result==Result::Riding;++i){
   auto g=v.ride->frame();
   if(g.board.x>.75f&&!waitAt)waitAt=g.ticks;
@@ -160,11 +203,14 @@ int whiteoutWitness(std::filesystem::path dir){
   v.step();g=v.ride->frame();
   if(g.board.x>4.4f&&g.board.x<8.8f){flowTicks+=g.localSnow>8&&g.flow>.5f;localPeak=std::max(localPeak,g.localSnow);lateFlow=std::max(lateFlow,g.flow);lateSupport=std::max(lateSupport,g.support);}
   if(i%20==0&&g.board.x>2.f)std::printf("trace t=%d x=%.2f z=%.2f v=%.2f snow=%.0f flow=%.2f support=%.2f\n",i,g.board.x,g.board.z,g.speed,g.localSnow,g.flow,g.support);
-  if(i==255){v.camera=Camera::Rider;test(v.save(dir/L"05-powder-line.bmp"),"powder line frame");}
+  if(!capturedSurf&&g.board.x>4.4f&&g.board.x<8.8f&&v.surfing()){v.camera=Camera::Rider;capturedSurf=true;test(v.save(dir/L"05-powder-line.bmp"),"actual moving board and powder frame");}
  }
  auto g=v.ride->frame();
  std::printf("powder line result=%d ticks=%u x=%.3f z=%.3f localPeak=%.0f lateFlow=%.3f support=%.3f movingContactTicks=%u\n",int(g.result),g.ticks,g.board.x,g.board.z,localPeak,lateFlow,lateSupport,flowTicks);
  test(g.result==Result::Finished&&flowTicks>10&&lateSupport>.03f,"alternate controlled moving powder line");
+ std::printf("actual surf ticks fast=%u/%u contact versus intercept=%u/%u contact\n",fastSurf,fastContact,v.surfTicks,v.powderTicks);
+ test(capturedSurf&&v.surfTicks>fastSurf&&v.powderTicks>=v.surfTicks,"intercept has longer honest surf clock");
+ v.camera=Camera::Overview;test(v.save(dir/L"06-intercept-finish.bmp"),"intercept finish with surf clock");
  v.key('2',true);test(v.ride->course()==Course::RidgeChute,"original Ridge selectable");v.key('1',true);test(v.ride->course()==Course::SlateBowl,"original Slate selectable");
  std::printf("%u checks, %u failed\n",n,bad);return bad?1:0;
 }
@@ -270,4 +316,4 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
  auto wnd=CreateWindowExW(0,wc.lpszClassName,L"SCREEFALL - Avalanche Surfing",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1120,760,nullptr,nullptr,inst,&v);
  if(!wnd)return 2;ShowWindow(wnd,show);SetTimer(wnd,1,12,nullptr);
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}return int(m.wParam);
-}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
+}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
