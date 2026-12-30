@@ -29,7 +29,7 @@ One focused owner for one milestone; resume the same game branch, not a new desi
 
 ## First playable native checkpoint: Slate Bowl
 
-A separate **screefall-play.exe** uses the donor CUDA particle solver and a simple Win32/GDI isometric presentation. Space retracts the actual held-grain gate and begins the descent; after drop-in Space requests one hop (no key-repeat). Left/Right or A/D lean, Down/S brake, C switches overview/rider/plan views, P pauses, R resets, Escape exits. Losing focus clears all held actions and pauses. The board is a kinematic held-grain contact body; measured nearby powder support, velocity and density influence the stance and speed, not integrated contact forces or torque. A short left lean and a hop is one viable line, not a prescribed route. Both the original editor and its Vulkan build remain untouched.
+A separate **screefall-play.exe** uses the donor CUDA particle solver and a simple Win32/GDI isometric presentation. Space retracts the actual held-grain gate and begins the descent; after drop-in Space requests one hop (no key-repeat). Left/Right or A/D lean, Down/S brake, C switches overview/rider/plan views, P pauses, R resets, Escape exits. Losing focus clears all held actions and pauses. The board is a kinematic held-grain contact body; measured nearby powder support, velocity and density influence the stance and speed, not integrated contact forces or torque. A short left lean and a hop is one viable line, not a prescribed route. Use **1/F1** for Slate Bowl or **2/F2** for Ridge Chute; changing course starts a fresh ready state. Both the original editor and its Vulkan build remain untouched.
 
 In a VS x64 Developer PowerShell with the CUDA toolkit on PATH:
 
@@ -48,3 +48,9 @@ Get-Content surf-proof/witness.log
 ```
 
 The two CTest cases exercise real CUDA. The viewer witness invokes the same key handler and render routine as the desktop window, including camera, focus-loss and reset, and writes BMPs. The witness is not an automated human-play score; it compares physical state and a deliberate feedback-disabled control.
+
+## Ridge Chute — second playable native course
+
+The longer 8.75 m descent has an actual lower powder chute and a pale raised pinned-grain shelf. Both lines require steering; the shelf is firmer and quicker, while the chute gives more sustained measured moving-powder interaction. Space also hops over local terrain transitions. There are opposing physical rock noses, a retracting gate, and pinned side/uphill retaining banks. The board remains kinematic with sampled powder feedback, not a force/torque-integrated body.
+
+Run the native Ridge witness alone with `ctest --test-dir build-screefall -R native-ridge-view --output-on-failure`. It runs the shared normal keyboard handler and saves actual GDI images of both successful lines and an edge failure under `ridge-view-witness/`. It does not require a foreground desktop window.
