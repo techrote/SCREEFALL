@@ -172,3 +172,7 @@ Proposed distinct mountain families (adapt based on play and performance):
 - Real native input mode/stock/pinned/mobile/active counts, materials/release conditions, exact comparison and relevant solver/readback/renderer timings, hardware/settings, no guessed FPS.
 - Focused tests run and outcomes, actual screenshot/native/human evidence distinguished, known limits and failure/recovery behavior.
 - Preserved baseline state; publication commit and draft link; next unfinished stage and concrete work needed.
+
+### 19:57 checkpoint
+
+Stage 3 first scale variant Whiteout XL: 15,620 powder and peak 9,845 actually moving; real measured release interlock, 12/12 native and 12/12 CPU, negative wall strike and reset evidence. Not the monumental mountain or a complete scale curve yet. Next focus support/landing and distinct rider archetype; see journal for exact evidence.

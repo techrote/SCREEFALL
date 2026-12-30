@@ -83,3 +83,7 @@ ctest --test-dir build-screefall -R '^native-surf-view$' --output-on-failure
 ```
 
 The pure CPU test checks bounded heading/edge-release/braking/gravity/air/carrier-relative response independently of CUDA. The new native witness uses the same actual GDI/shared key handler to select Flow Carve, rotate actual board grains with permanent IDs, flatten, launch, turn airborne, land, ride real moving powder and complete Slate; it also checks deliberate failure, focus/pause, reset/reference selection and the unmodified Ridge/Whiteout start counts. It saves actual rendered contact and finish frames; not OS-level or human input. All stages use fixed 60 Hz simulation turns; measure host step-call time (not GPU duration), snapshot/readback including any wait, sample time and the separately lagged solver-reported GPU time/awake count. Authored free/held stock and actual moving powder >0.5 m/s are distinct from lagged solver awake, not proxy FPS. No change to native kernels, stock density, procedural generation, renderer backend or material models.
+
+## Whiteout XL
+
+Select 4/F4. Amber line marks x=4.05 sensor, requiring at least 40 moving grains and prior second release. Native shared input and offscreen GDI test: `screefall-play.exe --xl-witness XLNativeFinal` (output logs and BMPs in specified directory); actual measured stock and solver timings, not FPS.
