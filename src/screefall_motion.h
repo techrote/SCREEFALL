@@ -5,7 +5,7 @@
 #include <cmath>
 
 namespace screefall {
-enum class Profile { Reference, FlowCarve, Skimmer };
+enum class Profile { Reference, FlowCarve, Skimmer, TwinRunner, DeepSled };
 
 struct CarveMotion {
     float x=0, z=0, heading=0, slip=0, carrierX=0, carrierZ=0;
@@ -21,6 +21,30 @@ struct CarveCommand {
 };
 struct CarveTuning {float turn=1.9f, airTurn=.8f, lateral=5.2f, drag=.24f, flatDrag=.13f, powderDrag=.48f, brake=6.5f;};
 inline constexpr CarveTuning skimmerTuning{2.45f,1.35f,3.15f,.13f,.055f,.27f,4.6f};
+inline constexpr CarveTuning twinRunnerTuning{1.65f,.72f,7.8f,.21f,.095f,.50f,7.1f};
+inline constexpr CarveTuning deepSledTuning{1.05f,.45f,3.8f,.34f,.16f,.72f,5.2f};
+inline bool broadFootprint(Profile p) {return p==Profile::TwinRunner||p==Profile::DeepSled;}
+// Positive local z is right. Actual supporting grains are sampled in yaw-aligned
+// board coordinates. Twin runners leave a center gap; sled spans full width.
+inline int footprintWing(Profile p,float x,float z,float heading) {
+    const float hx=std::cos(heading),hz=std::sin(heading);
+    const float along=hx*x+hz*z,across=-hz*x+hx*z;
+    if(p==Profile::TwinRunner){
+        if(std::abs(along)>.32f||std::abs(std::abs(across)-.138f)>.075f)return 0;
+    }else if(p==Profile::DeepSled){
+        if(std::abs(along)>.26f||std::abs(across)>.31f)return 0;
+    }else return 0;
+    return across<0?-1:1;
+}
+inline float runnerGrip(unsigned left,unsigned right) {
+    const unsigned total=left+right;
+    if(total<6)return 1.f; // dry hard-slope baseline, rather than phantom powder
+    return .60f+.40f*(2.f*float(std::min(left,right))/float(total));
+}
+inline CarveTuning tuningFor(Profile p){
+    switch(p){case Profile::Skimmer:return skimmerTuning;case Profile::TwinRunner:return twinRunnerTuning;
+    case Profile::DeepSled:return deepSledTuning;default:return {};}
+}
 // Positive speed means closing onto the estimated moving support. Side slip is board-relative.
 inline bool skimmerHardLanding(float closing,float slip){return closing>5.3f || (closing>1.2f&&std::abs(slip)>1.6f);}
 inline constexpr float carveDt=1.f/60.f;

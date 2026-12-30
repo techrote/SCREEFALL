@@ -2,7 +2,7 @@
 
 **Surf the avalanche.** A downhill board game set on a mountain that breaks loose under you. Cut across a moving powder face, bank through a rock chute, hop a ridgeline, then land on snow that may no longer be where you left it. Alternate between riding with the slide and escaping onto firmer ground.
 
-**Status:** Five selectable native surf courses: Slate Bowl, Ridge Chute, Whiteout Cascade, Whiteout XL and Black Needle; Flow Carve, Skimmer and retained Reference profiles; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
+**Status:** Five selectable native surf courses: Slate Bowl, Ridge Chute, Whiteout Cascade, Whiteout XL and Black Needle; Flow Carve, Skimmer, Twin Runner, Deep Sled and retained Reference profiles; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
 
 - **[Active epic: live avalanche surfing, rider roster and monumental descents](docs/SCREEFALL-EPIC-002.md)** · [tracking issue #2](https://github.com/techrote/SCREEFALL/issues/2)
 - [Original game design and milestones](docs/SCREEFALL-ROADMAP.md)
@@ -32,3 +32,8 @@ Press **4/F4** for 15,620 real powder grains and three physical cornices. The la
 ## Black Needle — fifth handcrafted mountain
 
 **5/F5**: 17.65 m from steep headwall to narrow basalt throat to wide runout, with 16,194 actual movable powder grains in two separate physical stockpiles. A measured upstream moving-grain threshold opens the second gate. Slow into the flowing material for real surf time, or steer onto the hard shelf to escape ahead of the snow. The Flow Carve intercept and compact Skimmer escape both finish in the native witness, but the latter earns no surf time. No scripted avalanche or player path. See [journal](docs/SCREEFALL-JOURNAL.md) for 19/19 focused native checks and honest kinematic limitations.
+
+
+## Twin Runner and Deep Sled
+
+Press **J** to cycle Twin Runner → Deep Sled → Flow Carve (each resets the selected course). Twin Runner uses two genuine nine-grain rails with a gap; it has a stronger lateral edge and responds to uneven sampled powder under the two rails. Deep Sled has 63 actual held grains, a wider solid footprint, a raised rim and a slower, broader turn. Use A/D, W, Q, S and Space as with Flow Carve. Both complete a matched native Ridge Chute line with real moving powder; the broader sled retained contact longer in that witness. These are optional kinematic control/geometry profiles, not solved rigid-body ski or sled suspension. K and M retain their prior profile switches.

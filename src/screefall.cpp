@@ -179,10 +179,14 @@ Scene makeScene(bool withBoard,Course course,Profile profile) {
     // Thin multi-grain board: physical contact against powder, controlled grip.
     const auto p=s.grips[1].center;
     if(withBoard){
-        const bool skim=profile==Profile::Skimmer;
-        const int halfLength=skim?3:4,halfWidth=skim?1:2;
-        for(int ix=-halfLength;ix<=halfLength;ix++)for(int iz=-halfWidth;iz<=halfWidth;iz++)
-            add(p.x+ix*pitch,p.y-(needle?.70f:whiteout?.43f:ridge?.31f:.34f)*ix*pitch+(skim&&std::abs(ix)==3?.04f:0.f),p.z+iz*pitch,board,heldBy(1));
+        const bool skim=profile==Profile::Skimmer,twin=profile==Profile::TwinRunner,sled=profile==Profile::DeepSled;
+        const int halfLength=skim||sled?3:4,halfWidth=skim?1:sled?4:2;
+        for(int ix=-halfLength;ix<=halfLength;ix++)for(int iz=-halfWidth;iz<=halfWidth;iz++){
+            if(twin&&std::abs(iz)!=2)continue;
+            const bool tip=(skim&&std::abs(ix)==3)||(twin&&std::abs(ix)==4)||(sled&&std::abs(ix)==3);
+            const float railRise=sled&&std::abs(iz)==4?.025f:0.f;
+            add(p.x+ix*pitch,p.y-(needle?.70f:whiteout?.43f:ridge?.31f:.34f)*ix*pitch+(tip?.04f:0.f)+railRise,p.z+iz*pitch,board,heldBy(1));
+        }
     }
     return s;
 }
@@ -193,7 +197,7 @@ Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile):course_(c
     reset();
 }
 void Ride::selectProfile(Profile profile){
-    if((profile_==Profile::Skimmer)!=(profile==Profile::Skimmer)){
+    if(profile_!=profile&&(profile_==Profile::Skimmer||profile==Profile::Skimmer||broadFootprint(profile_)||broadFootprint(profile))){
         scene_=makeScene(withBoard_,course_,profile);
         authoredPinned_=0;for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
         sim_.load(scene_,true);
@@ -212,16 +216,28 @@ void Ride::sample(){
     f_.snowCount=f_.snowPast=f_.movingPowder=f_.triggerStock=0;float total=0,vx=0,vz=0;unsigned near=0;
     f_.sampledTotal=unsigned(particles_.size());f_.authoredPinned=authoredPinned_;f_.authoredFree=unsigned(scene_.pos.size())-authoredPinned_;
     std::vector<float> supports;
+    f_.leftSupport=f_.rightSupport=0;f_.supportGrip=1.f;
+    const bool broad=broadFootprint(profile_);
     const float ground=terrain(f_.board.x,f_.board.z,course_);
     for(const auto& p:particles_)if(p.material==snow) {
         ++f_.snowCount;f_.movingPowder+=p.velocity.x*p.velocity.x+p.velocity.y*p.velocity.y+p.velocity.z*p.velocity.z>.25f;total+=p.position.x;f_.snowPast+=p.position.x>(course_==Course::BlackNeedle?-2.85f:isWhiteout(course_)?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
         if(course_==Course::BlackNeedle && p.position.x>1.70f && p.position.x<2.35f && p.velocity.x>.5f) ++f_.triggerStock;
         if(course_==Course::WhiteoutXL && p.position.x>4.05f && p.position.x<4.75f && p.velocity.x>.5f) ++f_.triggerStock;
-        if(std::abs(p.position.x-f_.board.x)<.31f && std::abs(p.position.z-f_.board.z)<.23f &&
+        const float dx=p.position.x-f_.board.x,dz=p.position.z-f_.board.z;
+        const int wing=broad&&std::abs(dx)<.49f&&std::abs(dz)<.49f?footprintWing(profile_,dx,dz,f_.heading):0;
+        if((broad?wing!=0:std::abs(dx)<.31f&&std::abs(dz)<.23f)&&
            std::abs(p.position.y-f_.board.y)<.29f) {
             ++near;vx+=p.velocity.x;vz+=p.velocity.z;
         }
-        if(std::abs(p.position.x-f_.board.x)<.22f && std::abs(p.position.z-f_.board.z)<.15f &&
+        if(broad){
+            if(wing){
+                const float base=terrain(p.position.x,p.position.z,course_);
+                if(p.position.y>=base-.035f&&p.position.y<=f_.board.y+.13f){
+                    supports.push_back(p.position.y+p.radius-base);
+                    if(wing<0)++f_.leftSupport;else ++f_.rightSupport;
+                }
+            }
+        }else if(std::abs(p.position.x-f_.board.x)<.22f && std::abs(p.position.z-f_.board.z)<.15f &&
            p.position.y>=ground-.035f && p.position.y<=f_.board.y+.13f)
             supports.push_back(p.position.y+p.radius-ground);
     }
@@ -230,6 +246,7 @@ void Ride::sample(){
     f_.flow=near?vx/near:0;f_.drift=near?vz/near:0;
     // Use a bounded upper quartile, not a single stray ballistic grain.
     f_.support=0;f_.supportSamples=unsigned(supports.size());
+    if(profile_==Profile::TwinRunner)f_.supportGrip=runnerGrip(f_.leftSupport,f_.rightSupport);
     if(supports.size()>=6){
         auto q=supports.begin()+3*supports.size()/4;
         std::nth_element(supports.begin(),q,supports.end());
@@ -258,11 +275,11 @@ void Ride::advance(Input input){
         f_.speed=std::clamp(f_.speed+dt*(std::clamp((whiteout?3.7f:2.65f)+grade*1.3f,1.8f,whiteout?4.8f:3.8f)-(scree?1.1f:0.f)-.45f*f_.speed-1.55f*powder+flowBoost-(input.brake&&!f_.airborne?5.f:0.f)-.75f*std::abs(input.steer)*f_.edge),0.f,whiteout?5.3f:3.4f);
         f_.lateral+=dt*(input.steer*3.2f*f_.edge-f_.lateral*(f_.airborne?1.1f:3.f)+(feedback_&&!f_.airborne?f_.drift*powder*.75f:0.f));
         }else{
-            const float bite=(ice?.68f:scree?1.05f:1.f)-.42f*powder;
+            const float bite=((ice?.68f:scree?1.05f:1.f)-.42f*powder)*(feedback_&&profile_==Profile::TwinRunner?f_.supportGrip:1.f);
             const CarveSurface surface{!f_.airborne,grade,gradeZ,powder,
                 feedback_?f_.flow:0.f,feedback_?f_.drift:0.f,bite,
                 feedback_?f_.supportSamples:0u};
-            carve_=advanceCarve(carve_,surface,{input.steer,input.brake,input.flat,input.straighten},skim?skimmerTuning:CarveTuning{});
+            carve_=advanceCarve(carve_,surface,{input.steer,input.brake,input.flat,input.straighten},tuningFor(profile_));
             // Integrate world velocity once; yaw is independent of the camera.
             f_.speed=carve_.x;f_.lateral=carve_.z;f_.heading=carve_.heading;
             f_.slip=carve_.slip;f_.carrierX=carve_.carrierX;f_.carrierZ=carve_.carrierZ;
@@ -277,15 +294,21 @@ void Ride::advance(Input input){
         f_.board.x+=dt*f_.speed;
         f_.board.z+=dt*f_.lateral;
         float rest=terrain(f_.board.x,f_.board.z,course_)+.11f+(feedback_?.65f*f_.support:0.f);
-        if(skim){
+        if(skim||broadFootprint(profile_)){
             // Candidate-position support from the last actual native snapshot, not the old board position.
             // Require a coherent local bed, use robust height and mean vertical motion of its top half.
             const float ground=terrain(f_.board.x,f_.board.z,course_);
             std::vector<std::pair<float,float>> bed;
-            if(feedback_)for(const auto& grain:particles_)if(grain.material==snow&&
-                std::abs(grain.position.x-f_.board.x)<.19f&&std::abs(grain.position.z-f_.board.z)<.13f&&
-                grain.position.y>=ground-.035f&&grain.position.y<=f_.board.y+.07f)
-                bed.emplace_back(grain.position.y+grain.radius-ground,grain.velocity.y);
+            if(feedback_)for(const auto& grain:particles_)if(grain.material==snow){
+                const bool broad=broadFootprint(profile_);
+                const float dx=grain.position.x-f_.board.x,dz=grain.position.z-f_.board.z;
+                const bool under=broad?std::abs(dx)<.49f&&std::abs(dz)<.49f&&footprintWing(profile_,dx,dz,f_.heading)!=0:
+                    std::abs(dx)<.19f&&std::abs(dz)<.13f;
+                if(!under)continue;
+                const float base=broad?terrain(grain.position.x,grain.position.z,course_):ground;
+                if(grain.position.y>=base-.035f&&grain.position.y<=f_.board.y+.07f)
+                    bed.emplace_back(grain.position.y+grain.radius-base,grain.velocity.y);
+            }
             float lift=0,bedVy=0;f_.landingSamples=unsigned(bed.size());
             if(bed.size()>=6){
                 std::sort(bed.begin(),bed.end());
@@ -305,7 +328,7 @@ void Ride::advance(Input input){
                     const float rx=f_.speed-f_.flow*confidence,rz=f_.lateral-f_.drift*confidence;
                     f_.landingSlip=-std::sin(f_.heading)*rx+std::cos(f_.heading)*rz;
                     f_.airborne=false;f_.vertical=0;f_.board.y=rest;
-                    if(skimmerHardLanding(f_.landingClosing,f_.landingSlip)){++f_.hardLandings;f_.result=Result::Wipeout;}
+                    if(skim&&skimmerHardLanding(f_.landingClosing,f_.landingSlip)){++f_.hardLandings;f_.result=Result::Wipeout;}
                     else ++f_.landings;
                 }
             }else{f_.vertical=0;f_.board.y+=std::clamp(rest-f_.board.y,-.04f,.04f);}

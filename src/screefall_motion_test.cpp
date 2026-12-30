@@ -44,6 +44,14 @@ int main(){
  auto skAir=advanceCarve(start,air,{1,true,true,false},skimmerTuning);
  expect(skAir.heading>flying.heading&&near(skAir.x,start.x)&&near(skAir.z,start.z),"skimmer faster air yaw, no free air propulsion");
  expect(!skimmerHardLanding(2.f,.4f)&&skimmerHardLanding(5.8f,0)&&skimmerHardLanding(2.f,2.f)&&!skimmerHardLanding(.3f,2.f),"hard landing classification distinguishes aligned and sideways high impacts");
+ expect(footprintWing(Profile::TwinRunner,0,0,0)==0&&footprintWing(Profile::TwinRunner,0,-.138f,0)==-1&&footprintWing(Profile::TwinRunner,0,.138f,0)==1,"twin runners exclude center and count each rail");
+ expect(footprintWing(Profile::TwinRunner,-.138f,0,1.5707963f)==1&&footprintWing(Profile::TwinRunner,0,.138f,1.5707963f)==0,"runner footprint rotates with yaw");
+ expect(footprintWing(Profile::DeepSled,0,0,0)==1&&footprintWing(Profile::DeepSled,0,.27f,0)==1&&footprintWing(Profile::DeepSled,0,.34f,0)==0,"sled broad contiguous footprint");
+ expect(near(runnerGrip(8,8),1)&&near(runnerGrip(8,0),.60f)&&near(runnerGrip(0,0),1),"actual one-rail powder reduces grip; dry slope unchanged");
+ auto twins=advanceCarve(side,flatGround,{},twinRunnerTuning),sled=advanceCarve(side,flatGround,{},deepSledTuning);
+ expect(std::abs(twins.slip)<std::abs(edged.slip)&&std::abs(sled.slip)>std::abs(twins.slip),"twin runner greater edge bite than broad sled");
+ auto twinTurn=advanceCarve(start,flatGround,{1},twinRunnerTuning),sledTurn=advanceCarve(start,flatGround,{1},deepSledTuning);
+ expect(twinTurn.heading>sledTurn.heading,"broad sled turns more slowly");
  std::printf("carve motion: %u checks, %u failures\n",tests,bad);
  return bad?1:0;
 }

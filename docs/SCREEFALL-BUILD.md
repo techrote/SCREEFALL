@@ -103,3 +103,16 @@ ctest --test-dir build-screefall -R '^native-needle-view$' --output-on-failure
 ```
 
 Actual shared-action native witness and GDI render, not OS or human input. All previous courses are separate selectable starts. Native CUDA only, no public binary release.
+
+
+## Twin Runner and Deep Sled
+
+**J** cycles Twin Runner, Deep Sled and Flow Carve with reset; A/D, W, Q, S and Space remain common. HUD shows the actual native left/right sample counts; a one-sided moving bed reduces runner edge grip. Counts are approximate yaw-aligned proximity samples from a previous native snapshot, not continuous contact impulses. The wider sled footprint samples both halves of a broad native board and uses a slower yaw/larger drag profile. Focus, camera, pause, retry and five course selections are unchanged.
+
+```powershell
+ctest --test-dir build-screefall -R '^carve-motion-cpu$' --output-on-failure
+ctest --test-dir build-screefall -R '^native-runners-view$' --output-on-failure
+# or screefall-play.exe --runners-witness RunnersWitness
+```
+
+Native shared-handler GDI witness uses the same open-loop control times on Ridge Chute with actual CUDA particles, contrasting two board geometries and feedback-disabled runner. No OS foreground or human input. See exact evidence and caveats in the journal.

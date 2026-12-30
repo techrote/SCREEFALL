@@ -36,3 +36,8 @@ if(WIN32)
 add_test(NAME native-needle-view COMMAND screefall-play --needle-witness "${CMAKE_CURRENT_BINARY_DIR}/needle-view-witness")
 set_tests_properties(native-needle-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-runners-view COMMAND screefall-play --runners-witness "${CMAKE_CURRENT_BINARY_DIR}/runners-view-witness")
+set_tests_properties(native-runners-view PROPERTIES LABELS GPU)
+endif()
