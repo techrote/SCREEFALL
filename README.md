@@ -2,7 +2,7 @@
 
 **Surf the avalanche.** A downhill board game set on a mountain that breaks loose under you. Cut across a moving powder face, bank through a rock chute, hop a ridgeline, then land on snow that may no longer be where you left it. Alternate between riding with the slide and escaping onto firmer ground.
 
-**Status:** Engine and design seed, not yet a playable SCREEFALL build. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The current executable is still the original Granularity simulation editor.
+**Status:** First standalone native ride prototype (Slate Bowl); CUDA headless behavior qualified, Windows GDI game compiled but awaiting hands-on review. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
 
 - [Game design and milestones](docs/SCREEFALL-ROADMAP.md)
 - [Build and development guide](docs/SCREEFALL-BUILD.md)
