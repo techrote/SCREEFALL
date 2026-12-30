@@ -31,3 +31,8 @@ set_tests_properties(native-whiteout-view PROPERTIES LABELS GPU)
 add_test(NAME native-carve-view COMMAND screefall-play --carve-witness "${CMAKE_CURRENT_BINARY_DIR}/carve-view-witness")
 set_tests_properties(native-carve-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-needle-view COMMAND screefall-play --needle-witness "${CMAKE_CURRENT_BINARY_DIR}/needle-view-witness")
+set_tests_properties(native-needle-view PROPERTIES LABELS GPU)
+endif()

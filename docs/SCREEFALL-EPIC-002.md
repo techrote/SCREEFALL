@@ -180,3 +180,8 @@ Stage 3 first scale variant Whiteout XL: 15,620 powder and peak 9,845 actually m
 ### 20:57 checkpoint
 
 Stage 2/4 first different rider Skimmer verified with real 21-grain geometry and candidate-position support/landing classification. CPU15/15, native aligned+crosswise12/12, actual moving-bed landing3/3. Retains Flow Carve and Reference and all authored courses. Sampled contact still not continuous solver force. Next aim distinct monumental mountain (Stage 5) plus real stock and current variants, avoid repeating earlier routes. Detailed journal contains exact native evidence.
+
+
+### 21:57 checkpoint — first monumental Black Needle
+
+Fifth selectable handcrafted course (5/F5): true native headwall, constrained throat and widened runout at 17.65 m, 41,254 total particles / 16,194 movable powder. Flow Carve final t550 with 352 moving surf ticks, 168 throat contact ticks, 31 runout surf ticks, recovered hop, peak13,462 moving powder. Measured upstream flow opens secondary gate t110; fast Skimmer escape t206 with zero surf. 19/19 native and 15/15 CPU. Prior four descents retained; actual widened held gate retains >99.99% stock in no-drop control. Continue distinct board/contact roster and additional crafted mountain motifs, not procedural yet, no human play claim.

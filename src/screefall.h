@@ -2,7 +2,7 @@
 #include "sim.h"
 #include "screefall_motion.h"
 namespace screefall {
-enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL };
+enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle };
 enum class Result { Ready, Riding, Finished, Wipeout };
 struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; };
 struct Frame {
@@ -22,6 +22,7 @@ struct Frame {
 };
 float terrain(float x,float z,Course course=Course::SlateBowl);
 float courseStart(Course course); float courseFinish(Course course); float courseWidth(Course course);
+float needleChannel(float x);
 class Ride {
     Course course_;
     Profile profile_;

@@ -91,3 +91,15 @@ Select 4/F4. Amber line marks x=4.05 sensor, requiring at least 40 moving grains
 ## Skimmer
 
 K selects Skimmer or returns to Flow Carve at a reset boundary, M retains original controls. The actual compact collider has 21 grains vs 45 original, larger hop, lower drag, distinct slip/heading and candidate-position support from previous native snapshot. This is a bounded kinematic design. Run `screefall-play.exe --skimmer-witness SkimmerNative2` for aligned/crosswise counterexample, original geometry reset, and `screefall-play.exe --skimmer-powder-witness SkimmerPowder2` for actual moving-bed landing. Both produce logs and BMPs and use actual native CUDA, no OS foreground input. CPU suite is `screefall-motion-test.exe`.
+
+
+## Black Needle — headwall / throat / runout
+
+Select **5/F5**. In Flow Carve, you can brake and let the upper slab carry you; the secondary cornice waits for actual moving upstream stock, not the player's crossing. Cut through the lower throat/outlet or use the right firm shelf for a quick escape; hop the runout crest and recover. **K** lets you compare the Skimmer's compact body and less forgiving landing response. These are distinct physical-material/kinematic lines, not required routes. The closed upper gate and moving-flow interlock have a matched native control. 41,254 total grains / 16,194 movable powder, peak13,462 moving in measured slow run. The host and native timing measures are in the journal. Native **5/F5** test with no foreground:
+
+```powershell
+ctest --test-dir build-screefall -R '^native-needle-view$' --output-on-failure
+# or screefall-play.exe --needle-witness NeedleWitness
+```
+
+Actual shared-action native witness and GDI render, not OS or human input. All previous courses are separate selectable starts. Native CUDA only, no public binary release.

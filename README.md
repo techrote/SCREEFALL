@@ -2,7 +2,7 @@
 
 **Surf the avalanche.** A downhill board game set on a mountain that breaks loose under you. Cut across a moving powder face, bank through a rock chute, hop a ridgeline, then land on snow that may no longer be where you left it. Alternate between riding with the slide and escaping onto firmer ground.
 
-**Status:** Three selectable native surf courses, plus the opt-in/reference-comparable Flow Carve movement profile: Slate Bowl, Ridge Chute and Whiteout Cascade; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
+**Status:** Five selectable native surf courses: Slate Bowl, Ridge Chute, Whiteout Cascade, Whiteout XL and Black Needle; Flow Carve, Skimmer and retained Reference profiles; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
 
 - **[Active epic: live avalanche surfing, rider roster and monumental descents](docs/SCREEFALL-EPIC-002.md)** · [tracking issue #2](https://github.com/techrote/SCREEFALL/issues/2)
 - [Original game design and milestones](docs/SCREEFALL-ROADMAP.md)
@@ -27,3 +27,8 @@ Press **4/F4** for 15,620 real powder grains and three physical cornices. The la
 ## Skimmer experimental rider
 
 **K** switches Flow Carve ↔ Skimmer (resets current course). A compact upturned 21-grain native board turns more quickly, slides more, hops higher and rewards aligned landings. Closing speed and sideways slip matter; a high-impact sideways touchdown can wipe out, while a straight landing on moving powder can recover. M retains Reference/Flow Carve. See build guide and native Ridge evidence.
+
+
+## Black Needle — fifth handcrafted mountain
+
+**5/F5**: 17.65 m from steep headwall to narrow basalt throat to wide runout, with 16,194 actual movable powder grains in two separate physical stockpiles. A measured upstream moving-grain threshold opens the second gate. Slow into the flowing material for real surf time, or steer onto the hard shelf to escape ahead of the snow. The Flow Carve intercept and compact Skimmer escape both finish in the native witness, but the latter earns no surf time. No scripted avalanche or player path. See [journal](docs/SCREEFALL-JOURNAL.md) for 19/19 focused native checks and honest kinematic limitations.
