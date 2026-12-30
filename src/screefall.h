@@ -1,7 +1,7 @@
 #pragma once
 #include "sim.h"
 namespace screefall {
-enum class Course { SlateBowl, RidgeChute };
+enum class Course { SlateBowl, RidgeChute, Whiteout };
 enum class Result { Ready, Riding, Finished, Wipeout };
 struct Input { float steer=0; bool brake=false; bool hop=false; };
 struct Frame {
@@ -10,7 +10,7 @@ struct Frame {
     float speed=0, lateral=0, snowTravel=0, localSnow=0, score=0;
     float support=0, flow=0, drift=0, edge=1, vertical=0;
     bool airborne=false; unsigned hops=0, landings=0;
-    unsigned ticks=0, snowPast=0, snowCount=0;
+    unsigned ticks=0, snowPast=0, snowCount=0, secondRelease=0;
 };
 float terrain(float x,float z,Course course=Course::SlateBowl);
 float courseStart(Course course); float courseFinish(Course course); float courseWidth(Course course);

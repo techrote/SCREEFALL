@@ -31,7 +31,7 @@ struct View {
   if(k=='P'){paused=!paused;clear();}
   if(k=='C')camera=Camera((int(camera)+1)%3);
   if(k=='R'){clear();paused=false;camera=Camera::Overview;ride->reset();}
-  if(k=='1'||k=='2'||k==VK_F1||k==VK_F2){const auto c=(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();paused=false;camera=Camera::Overview;ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c);}
+  if(k=='1'||k=='2'||k=='3'||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();paused=false;camera=Camera::Overview;ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c);}
  }
  void step(){if(!paused){ride->advance({float(right)-float(left),brake,hop});hop=false;}}
  void render(HDC dc,int w,int h) {
@@ -40,11 +40,11 @@ struct View {
   auto fill=[&](RECT r,COLORREF color){auto b=CreateSolidBrush(color);FillRect(dc,&r,b);DeleteObject(b);};
   for(int y=0;y<h;y+=12){int k=24*y/std::max(h,1);fill({0,y,w,std::min(y+12,h)},RGB(11+k/2,24+k,39+k));}
   auto f=ride->frame();
-  const auto course=ride->course();const bool ridge=course==Course::RidgeChute; const float leftBound=ridge?-3.5f:-2.9f,finish=screefall::courseFinish(course),width=ridge?1.72f:1.35f;
+  const auto course=ride->course();const bool ridge=course==Course::RidgeChute,whiteout=course==Course::Whiteout; const float leftBound=whiteout?-4.42f:ridge?-3.5f:-2.9f,finish=screefall::courseFinish(course),width=whiteout?2.f:ridge?1.72f:1.35f;
   auto t=[&](float x,float z){return screefall::terrain(x,z,course);};
   const bool plan=camera==Camera::Plan,follow=camera==Camera::Rider;
-  float scale=std::max(10.f,std::min(w/(follow?4.f:(ridge?12.6f:9.3f)),(h-170)/(plan?(ridge?4.4f:3.8f):(follow?2.9f:(ridge?5.2f:4.2f)))));
-  const float cx=follow?f.board.x:(ridge?1.4f:0.f),cy=follow?f.board.y:(ridge?2.5f:1.65f),cz=follow?f.board.z:0.f;
+  float scale=std::max(10.f,std::min(w/(follow?4.f:(whiteout?17.8f:ridge?12.6f:9.3f)),(h-170)/(plan?(whiteout?5.2f:ridge?4.4f:3.8f):(follow?2.9f:(whiteout?7.5f:ridge?5.2f:4.2f)))));
+  const float cx=follow?f.board.x:(whiteout?2.7f:ridge?1.4f:0.f),cy=follow?f.board.y:(whiteout?4.f:ridge?2.5f:1.65f),cz=follow?f.board.z:0.f;
   auto project=[&](Vec3 p)->POINT{
    return {LONG(w*.50f+scale*(p.x-cx+(plan?0.f:.38f*(p.z-cz)))),
            LONG(h*.51f+scale*(plan?(p.z-cz):(-.72f*(p.y-cy)+.78f*(p.z-cz))))};};
@@ -56,11 +56,11 @@ struct View {
     line(project({x,t(x,z)-.06f,z}),project({x+.1f,t(x+.1f,z)-.06f,z}),RGB(36,67,84),2);}
   }
   std::vector<const ParticleSample*> order;std::vector<float> powderX;
-  for(auto& p:ride->particles()){order.push_back(&p);if(p.material==0)powderX.push_back(p.position.x);}
+  for(auto& p:ride->particles()){order.push_back(&p);if(p.material==0&&(!whiteout||p.velocity.x>.5f))powderX.push_back(p.position.x);}
   float frontier=leftBound; if(!powderX.empty()){auto front=powderX.begin()+powderX.size()*95/100;std::nth_element(powderX.begin(),front,powderX.end());frontier=*front;}
   std::stable_sort(order.begin(),order.end(),[&](auto a,auto b){
    return plan?a->position.y<b->position.y:a->position.z+.15f*a->position.y-.2f*a->position.x<b->position.z+.15f*b->position.y-.2f*b->position.x;});
-  HBRUSH brushes[5][5]{};
+  HBRUSH brushes[kMaxMaterials][5]{};
   for(int i=0;i<int(ride->scene().matCount);i++)for(int j=0;j<5;j++){
    const auto c=ride->scene().mat[i].color;
    const float k=.66f+.085f*j;
@@ -89,11 +89,11 @@ struct View {
   auto oldFont=SelectObject(dc,font);
   auto label=[&](int x,int y,const std::wstring& s,COLORREF color){SetTextColor(dc,color);TextOutW(dc,x,y,s.c_str(),int(s.size()));};
   const wchar_t* state=paused?L"PAUSED":f.result==Result::Ready?L"READY / DROP IN":f.result==Result::Finished?L"FINISH / R TO RIDE AGAIN":f.result==Result::Wipeout?L"WIPEOUT / R TO RETRY":f.airborne?L"AIRBORNE":L"RIDING";
-  label(20,10,ridge?L"SCREEFALL  /  RIDGE CHUTE":L"SCREEFALL  /  SLATE BOWL",RGB(232,244,252));
+  label(20,10,whiteout?L"SCREEFALL  /  WHITEOUT CASCADE":ridge?L"SCREEFALL  /  RIDGE CHUTE":L"SCREEFALL  /  SLATE BOWL",RGB(232,244,252));
   label(std::max(420,w-385),10,state,f.result==Result::Wipeout?RGB(255,111,80):RGB(255,195,110));
   SelectObject(dc,small);
-  label(20,46,L"1 Slate  /  2 Ridge   Space drop/hop   A/D lean   S brake   C camera   P pause   R retry",RGB(167,208,226));
-  label(20,69,ridge?L"RIDGE: powder chute / pale raised firm shelf":(follow?L"RIDER VIEW":plan?L"PLAN VIEW":L"OVERVIEW"),RGB(118,163,188));
+  label(20,46,L"1 Slate / 2 Ridge / 3 Whiteout   Space drop/hop   A/D lean   S brake   C camera   P pause   R retry",RGB(167,208,226));
+  label(20,69,whiteout?(f.secondRelease?L"CORNICE RELEASED  /  powder, pale ice, rust scree":L"WHITEOUT: pass the upper lip to release the lower cornice"):ridge?L"RIDGE: powder chute / pale raised firm shelf":(follow?L"RIDER VIEW":plan?L"PLAN VIEW":L"OVERVIEW"),RGB(118,163,188));
   wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
        f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
   label(20,h-61,stats,RGB(221,237,242));
@@ -102,7 +102,7 @@ struct View {
   auto pos=[&](float x){return bar0+int((bar1-bar0)*std::clamp((x-leftBound)/(finish-leftBound),0.f,1.f));};
   fill({bar0,y,pos(frontier),y+7},RGB(128,192,223));
   fill({pos(f.board.x)-3,y-4,pos(f.board.x)+4,y+11},RGB(255,187,63));
-  swprintf_s(stats,L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
+  swprintf_s(stats,whiteout?L"Powder downstream of upper gate: %u / %u   |   %0.1f s   |   score %u":L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
   label(20,h-42,stats,RGB(157,199,220));
   SelectObject(dc,oldFont);DeleteObject(font);DeleteObject(small);
  }
@@ -125,6 +125,49 @@ struct View {
   SelectObject(dc,old);DeleteObject(bmp);DeleteDC(dc);return ok;
  }
 };
+int whiteoutWitness(std::filesystem::path dir){
+ std::filesystem::create_directories(dir);View v;v.ride=std::make_unique<screefall::Ride>();
+ unsigned n=0,bad=0;auto test=[&](bool ok,const char* what){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",what);}};
+ v.key('3',true);auto start=v.ride->frame();test(v.ride->course()==Course::Whiteout&&start.snowCount==7185,"actual whiteout start");
+ test(v.save(dir/L"01-whiteout-ready.bmp"),"start frame");
+ v.key(VK_SPACE,true);v.key('S',true);for(int i=0;i<90;++i)v.step();
+ test(!v.ride->frame().secondRelease,"braked board leaves secondary gate closed");
+ v.key('R',true);v.key(VK_SPACE,true);
+ float maxFlow=0,maxSupport=0,maxSpeed=0;unsigned localLate=0,movingLate=0;float furthest=-10;
+ for(int i=0;i<850&&v.ride->frame().result==Result::Riding;++i){
+  auto f=v.ride->frame();
+  if(f.board.x>3.9f&&f.board.z>-.62f)v.left=true;else v.left=false;
+  v.brake=f.board.x>4.4f&&f.board.x<5.8f&&i<205;
+  if(f.board.x>3.9f&&!f.hops)v.hop=true;
+  v.step();f=v.ride->frame();maxFlow=std::max(maxFlow,f.flow);maxSupport=std::max(maxSupport,f.support);maxSpeed=std::max(maxSpeed,f.speed);
+  if(f.board.x>4.4f){localLate+=f.localSnow>6;unsigned m=0;for(auto& p:v.ride->particles())if(p.material==0&&p.position.x>4.4f&&p.velocity.x>.5f){++m;furthest=std::max(furthest,p.position.x);}movingLate=std::max(movingLate,m);}
+  if(i==110)test(v.save(dir/L"02-release.bmp"),"release frame");
+  if(i==180){v.camera=Camera::Rider;test(v.save(dir/L"03-descent.bmp"),"rider frame");}
+ }
+ auto f=v.ride->frame();v.camera=Camera::Overview;test(v.save(dir/L"04-finish.bmp"),"end frame");
+ unsigned nonfinite=0;for(auto& p:v.ride->particles())nonfinite+=!std::isfinite(p.position.x)||!std::isfinite(p.position.y)||!std::isfinite(p.position.z);
+ std::printf("whiteout result=%d ticks=%u x=%.3f z=%.3f speed=%.3f peakflow=%.3f support=%.3f lateLocalTicks=%u movingLate=%u frontier=%.3f releaseTick=%u hops=%u landings=%u count=%u nonfinite=%u\n",int(f.result),f.ticks,f.board.x,f.board.z,maxSpeed,maxFlow,maxSupport,localLate,movingLate,furthest,f.secondRelease,f.hops,f.landings,f.snowCount,nonfinite);
+ test(f.result==Result::Finished&&maxSpeed>3.5f,"high-speed finish");test(f.secondRelease&&movingLate>100&&furthest>5.5f,"genuine secondary moving front");test(f.hops==1&&f.landings==1,"one recovery landing");
+ test(f.snowCount==start.snowCount&&!nonfinite,"finite retained powder");
+ v.key('R',true);test(v.ride->frame().ticks==0&&!v.ride->frame().secondRelease&&v.ride->frame().snowCount==start.snowCount,"reset closes both releases");
+ v.key(VK_SPACE,true);
+ unsigned waitAt=0,flowTicks=0;float localPeak=0,lateFlow=0,lateSupport=0;
+ for(int i=0;i<850&&v.ride->frame().result==Result::Riding;++i){
+  auto g=v.ride->frame();
+  if(g.board.x>.75f&&!waitAt)waitAt=g.ticks;
+  v.brake=waitAt&&g.ticks<waitAt+175;
+  v.left=g.board.x>3.85f&&g.board.z>-.60f;
+  v.step();g=v.ride->frame();
+  if(g.board.x>4.4f&&g.board.x<8.8f){flowTicks+=g.localSnow>8&&g.flow>.5f;localPeak=std::max(localPeak,g.localSnow);lateFlow=std::max(lateFlow,g.flow);lateSupport=std::max(lateSupport,g.support);}
+  if(i%20==0&&g.board.x>2.f)std::printf("trace t=%d x=%.2f z=%.2f v=%.2f snow=%.0f flow=%.2f support=%.2f\n",i,g.board.x,g.board.z,g.speed,g.localSnow,g.flow,g.support);
+  if(i==255){v.camera=Camera::Rider;test(v.save(dir/L"05-powder-line.bmp"),"powder line frame");}
+ }
+ auto g=v.ride->frame();
+ std::printf("powder line result=%d ticks=%u x=%.3f z=%.3f localPeak=%.0f lateFlow=%.3f support=%.3f movingContactTicks=%u\n",int(g.result),g.ticks,g.board.x,g.board.z,localPeak,lateFlow,lateSupport,flowTicks);
+ test(g.result==Result::Finished&&flowTicks>10&&lateSupport>.03f,"alternate controlled moving powder line");
+ v.key('2',true);test(v.ride->course()==Course::RidgeChute,"original Ridge selectable");v.key('1',true);test(v.ride->course()==Course::SlateBowl,"original Slate selectable");
+ std::printf("%u checks, %u failed\n",n,bad);return bad?1:0;
+}
 int ridgeWitness(std::filesystem::path dir){
  std::filesystem::create_directories(dir);View v;v.ride=std::make_unique<screefall::Ride>();
  unsigned checks=0,fail=0;auto test=[&](bool ok,const char* n){++checks;if(!ok){++fail;std::fprintf(stderr,"FAIL %s\n",n);}};
@@ -217,10 +260,10 @@ LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
- std::wstring args=command;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=ridge?L"--ridge-witness ":L"--witness ";
+ std::wstring args=command;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
  if(args.rfind(prefix,0)==0){auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
   std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
-  return ridge?ridgeWitness(path):witness(path);}
+  return whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
  View v;v.ride=std::make_unique<screefall::Ride>();
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;

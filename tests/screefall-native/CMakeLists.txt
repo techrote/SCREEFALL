@@ -23,4 +23,6 @@ add_test(NAME native-surf-view COMMAND screefall-play --witness "${CMAKE_CURRENT
 set_tests_properties(native-surf-view PROPERTIES LABELS GPU)
 add_test(NAME native-ridge-view COMMAND screefall-play --ridge-witness "${CMAKE_CURRENT_BINARY_DIR}/ridge-view-witness")
 set_tests_properties(native-ridge-view PROPERTIES LABELS GPU)
+add_test(NAME native-whiteout-view COMMAND screefall-play --whiteout-witness "${CMAKE_CURRENT_BINARY_DIR}/whiteout-view-witness")
+set_tests_properties(native-whiteout-view PROPERTIES LABELS GPU)
 endif()
