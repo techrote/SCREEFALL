@@ -25,6 +25,8 @@ Use explicit `-DCMAKE_CUDA_COMPILER` with the Toolkit's `nvcc.exe` if detection 
 
 ## Hourly continuation
 
+**Active schedule roadmap:** [EPIC 002](SCREEFALL-EPIC-002.md) / [tracking issue #2](https://github.com/techrote/SCREEFALL/issues/2). Follow its staged completion, implementation and evidence protocol (not repeated historical route matrices).
+
 One focused owner for one milestone; resume the same game branch, not a new design or duplicate worker. Verify the actual tree and last handoff before writing anything. Start from the roadmap, preserve original editor/source licensing, own only SCREEFALL in an isolated checkout, and publish scoped green or explicitly experimental source increments to one draft PR. Keep compiler-local output, private paths, and captures out of Git. If GPU access is busy, progress independently on input/game-state seams, authoring data, or focused CPU checks; no desktop takeover or cancelling other jobs. No unsupported performance claims. Update [the journal](SCREEFALL-JOURNAL.md), name tests run and what was not tested, and make the next reviewable milestone explicit.
 
 ## First playable native checkpoint: Slate Bowl

@@ -1,4 +1,6 @@
-# SCREEFALL design and roadmap
+# SCREEFALL design and initial prototype roadmap
+
+> **Current direction (30 December 2026):** See [LIVE AVALANCHE SURFING EPIC 002](SCREEFALL-EPIC-002.md) and [Issue #2](https://github.com/techrote/SCREEFALL/issues/2) for active multistage implementation. This initial plan is retained for reference and baseline evidence.
 
 ## What makes it a game
 

@@ -4,7 +4,8 @@
 
 **Status:** Three selectable native surf courses: Slate Bowl, Ridge Chute and Whiteout Cascade; supported hop/landing, live sampled powder feedback, three camera views, actual moving-powder surf/contact clocks and actual offscreen action-handler/renderer verification. Manual foreground play and Vulkan qualification remain outstanding. This repo preserves the Granularity-Hyper source history at `cbdf62260417525539e553c23d2a40378c68aca9`. The original Granularity simulation editor remains available separately. See the build guide for the new native ride target.
 
-- [Game design and milestones](docs/SCREEFALL-ROADMAP.md)
+- **[Active epic: live avalanche surfing, rider roster and monumental descents](docs/SCREEFALL-EPIC-002.md)** · [tracking issue #2](https://github.com/techrote/SCREEFALL/issues/2)
+- [Original game design and milestones](docs/SCREEFALL-ROADMAP.md)
 - [Build and development guide](docs/SCREEFALL-BUILD.md)
 - [Development journal](docs/SCREEFALL-JOURNAL.md)
 - [Original Granularity README](docs/GRANULARITY-README.md) and [artist guide](docs/START.md)
