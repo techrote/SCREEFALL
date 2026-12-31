@@ -4,7 +4,7 @@
 #include "screefall_motion.h"
 namespace screefall {
 enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin };
-enum class Result { Ready, Riding, Finished, Wipeout };
+enum class Result { Ready, Riding, Finished, Wipeout, MissedFinish };
 // Authored crown stock depths, in native grain rows. Other courses remain unchanged.
 struct CrownStock { unsigned west=13,east=13; };
 inline unsigned nextStockDepth(unsigned n){return n==13?18:n==18?0:n==0?4:n==4?8:13;}
@@ -13,6 +13,7 @@ struct Frame {
     Result result=Result::Ready;
     Vec3 board{};
     float speed=0, lateral=0, snowTravel=0, localSnow=0, score=0;
+    float finishCrossingZ=0;
     float support=0, flow=0, drift=0, edge=1, vertical=0;
     bool airborne=false; unsigned hops=0, landings=0, hardLandings=0, unplannedAir=0;
     float landingClosing=0, landingSlip=0, contactHeight=0; unsigned landingSamples=0;

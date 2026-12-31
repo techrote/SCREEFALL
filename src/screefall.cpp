@@ -120,6 +120,13 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         if(draft.enabled&&draft.splitGate)
             for(float x=gateX-pitch;x>-5.53f+.035f;x-=pitch)for(int iy=1;iy<=24;++iy)
                 add(x,t(x,0)+iy*pitch,0,rock,kFlagPinned);
+        if(draft.enabled&&draft.finishEnabled)
+            for(int side:{-1,1})for(int ix=-1;ix<=1;++ix)for(int iz=0;iz<=2;++iz)
+                for(int iy=1;iy<=5;++iy){
+                    const float x=CourseDraft::finishPlane+ix*pitch;
+                    const float z=draft.finishZ+side*(draft.finishHalfWidth+.035f+iz*pitch);
+                    add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
+                }
         if(draft.enabled)for(int hazard=0;hazard<2;++hazard)for(int ix=-2;ix<=2;++ix)for(int iz=-3;iz<=3;++iz)
             for(unsigned iy=1;iy<=(hazard?draft.hazard2Rows:draft.hazardRows);++iy){
                 float x=(hazard?draft.hazard2X:draft.hazardX)+ix*pitch,z=(hazard?draft.hazard2Z:draft.hazardZ)+iz*pitch;
@@ -369,12 +376,13 @@ void Ride::sample(){
     }
 }
 void Ride::advance(Input input){
-    if(f_.result==Result::Finished||f_.result==Result::Wipeout)return;
+    if(f_.result==Result::Finished||f_.result==Result::Wipeout||f_.result==Result::MissedFinish)return;
     SimParams p;
     p.boxMin=scene_.boxMin;p.boxMax=scene_.boxMax;p.dt=1.f/(60*scene_.substeps);
     p.reproducible=true;p.sleeping=false;
     p.gripCount=int(scene_.grips.size());std::copy(scene_.grips.begin(),scene_.grips.end(),p.grips);
     if(f_.result==Result::Riding){
+        const Vec3 before=f_.board;
         ++f_.ticks;const float dt=1.f/60;
         input.steer=std::clamp(input.steer,-1.f,1.f);
         const bool whiteout=isWhiteout(course_),needle=course_==Course::BlackNeedle,rift=course_==Course::RiftCrossing,crown=course_==Course::CrownBasin,skim=profile_==Profile::Skimmer;
@@ -479,7 +487,12 @@ void Ride::advance(Input input){
             std::abs(grain.position.y-f_.board.y)<.10f){hitRock=true;break;}
         if(std::abs(f_.board.z)>courseWidth(course_) || hitRock || (profile_!=Profile::Reference && f_.board.x<scene_.boxMin.x+.20f))
             f_.result=Result::Wipeout;
-        else if(f_.result!=Result::Wipeout&&f_.board.x>=courseFinish(course_)) f_.result=Result::Finished;
+        else if(f_.result!=Result::Wipeout&&f_.board.x>=courseFinish(course_)){
+            if(crown&&draft_.enabled&&draft_.finishEnabled){
+                if(draft_.finishCrossing(before.x,before.z,f_.board.x,f_.board.z,f_.finishCrossingZ))
+                    f_.result=draft_.finishContains(f_.finishCrossingZ)?Result::Finished:Result::MissedFinish;
+            }else f_.result=Result::Finished;
+        }
     }
     std::copy_n(scene_.mat,kMaxMaterials,p.mat);
     using clock=std::chrono::steady_clock;

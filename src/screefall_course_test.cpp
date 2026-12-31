@@ -72,7 +72,7 @@ int main(){
     for(size_t i=0;stockSame&&i<main.pos.size();++i)if((main.phase[i]&255u)!=3){auto a=main.pos[i],c=alt.pos[i];stockSame=a.x==c.x&&a.y==c.y&&a.z==c.z&&a.w==c.w;}
     expect(stockSame&&q[0].cells==b[0].cells&&q[1].cells==b[1].cells,"switch launch preserves non-rider particles and exact phase identities");
     auto data=encode(other);CourseDraft reloaded;
-    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 4 complete canonical round trip");
+    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 5 complete canonical round trip");
     expect(sameGeometry(alt,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{reloaded.west,reloaded.east},reloaded)),"saved active launch reconstructs exact actual scene");
     expect(other.toggleLaunch()&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{other.west,other.east},other)),"return to primary restores exact authored scene");
     auto reject=[&](CourseDraft invalid,const char* label){expect(!invalid.valid()&&encode(invalid).empty(),label);};
@@ -112,12 +112,31 @@ int main(){
            !split.westTrigger(true,split.triggerX,-1.f)&&!split.westTrigger(true,split.triggerX+.4f,1.f),"sensor accepts only actual downstream moving white stock");
     expect(split.eastRelease(0,0,40)==0&&split.eastRelease(0,30,39)==0&&split.eastRelease(0,31,40)==31&&
            split.eastRelease(31,99,0)==31&&d.eastRelease(0,31,40)==0,"east stays held without threshold and latches once on actual observation");
-    CourseDraft v3;std::string legacy=encode(d);legacy.replace(17,1,"3");legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);
+    CourseDraft v3;std::string legacy=encode(d);legacy.replace(17,1,"3");legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);
     expect(decode(legacy,v3)&&!v3.splitGate&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{v3.west,v3.east},v3)),"version 3 upgrade keeps exact shared-sill scene");
-    CourseDraft splitLoaded;expect(decode(encode(split),splitLoaded)&&splitLoaded.splitGate&&sameGeometry(divided,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{splitLoaded.west,splitLoaded.east},splitLoaded)),"split native scene survives V4 round trip");
+    CourseDraft splitLoaded;expect(decode(encode(split),splitLoaded)&&splitLoaded.splitGate&&sameGeometry(divided,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{splitLoaded.west,splitLoaded.east},splitLoaded)),"split native scene survives V5 round trip");
     expect(editCourseField(split,25,1)&&editCourseField(split,26,1)&&split.triggerCount==45&&split.triggerX>-1.1f&&editCourseField(split,24,-1)&&!split.splitGate,"all new fields editable independently");
     invalid=split;invalid.triggerCount=0;reject(invalid,"zero threshold refused");
     invalid=split;invalid.triggerX=-3.f;reject(invalid,"upstream sensor refused");
+    CourseDraft aperture=split;
+    expect(editCourseField(aperture,27,1)&&editCourseField(aperture,28,1)&&editCourseField(aperture,29,-1),"finish fields are editable");
+    auto gated=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{aperture.west,aperture.east},aperture);
+    auto ungated=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{split.west,split.east},split);
+    unsigned posts=0;
+    for(size_t i=0;i<gated.pos.size();++i){const auto p=gated.pos[i];
+        if((gated.phase[i]&255u)==1&&(gated.phase[i]&kFlagPinned)&&std::abs(p.x-aperture.finishPlane)<.071f&&std::abs(p.z-aperture.finishZ)<aperture.finishHalfWidth+.20f&&p.y>terrain(p.x,p.z,Course::CrownBasin)+.04f)++posts;
+    }
+    expect(gated.pos.size()==ungated.pos.size()+90&&posts==90,"actual native pinned finish posts");
+    auto gatedStock=stockBounds(gated),ungatedStock=stockBounds(ungated);
+    expect(gatedStock[0].cells==ungatedStock[0].cells&&gatedStock[1].cells==ungatedStock[1].cells,"finish geometry leaves finite native stocks alone");
+    float z=0;
+    expect(aperture.finishCrossing(15.f,-.2f,15.2f,.3f,z)&&aperture.finishContains(z),"swept crossing within aperture");
+    expect(aperture.finishCrossing(15.f,-1.6f,15.2f,.1f,z)&&!aperture.finishContains(z),"fast endpoint-inside crossing actually misses");
+    expect(!aperture.finishCrossing(15.2f,0,15.f,0,z)&&!aperture.finishCrossing(14.f,0,15.f,0,z),"no reverse or premature crossing");
+    invalid=aperture;invalid.finishHalfWidth=1.5f;reject(invalid,"unsafe aperture bounds rejected");
+    CourseDraft v4, gateLoaded;auto old4=encode(split);old4.replace(17,1,"4");old4.erase(old4.rfind('\n',old4.size()-2)+1);
+    expect(decode(old4,v4)&&!v4.finishEnabled&&sameGeometry(ungated,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{v4.west,v4.east},v4)),"V4 leaves finish disabled and exact geometry intact");
+    expect(decode(encode(aperture),gateLoaded)&&sameGeometry(gated,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{gateLoaded.west,gateLoaded.east},gateLoaded)),"V5 authored geometry exact roundtrip");
     // Real file persistence in private temporary directory; no existing user files.
     auto dir=std::filesystem::temp_directory_path()/("screefall-course-contract-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::error_code ec;if(!std::filesystem::create_directory(dir,ec))return 2;
@@ -126,6 +145,11 @@ int main(){
     CourseDraft actual;{std::ifstream in(path);expect(readCourse(in,actual)&&encode(actual)==data,"real reopened bytes match");}
     expect(!saveCourseFile(path,invalid),"invalid save refused before replacing previous valid file");
     {std::ifstream in(path);expect(readCourse(in,actual)&&encode(actual)==data,"prior file survives refused save");}
+    auto slot2=crownSlotPath(path,1),slot3=crownSlotPath(path,2);
+    expect(crownSlotPath(path,0)==path&&slot2!=path&&slot3!=slot2&&saveCourseFile(slot2,aperture)&&saveCourseFile(slot3,split),"three independent save slots");
+    {std::ifstream in(slot2);expect(readCourse(in,actual)&&encode(actual)==encode(aperture),"second slot restores aperture");}
+    {std::ifstream in(slot3);expect(readCourse(in,actual)&&encode(actual)==encode(split),"third slot restores independent layout");}
+    std::filesystem::remove(slot2,ec);std::filesystem::remove(slot3,ec);
     std::filesystem::remove(path,ec);std::filesystem::remove(dir,ec);
     std::printf("course authoring: %u checks, %u failures\n",tests,bad);return bad?1:0;
 }

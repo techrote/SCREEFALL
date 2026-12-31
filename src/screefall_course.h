@@ -16,7 +16,7 @@ namespace screefall {
 // flow or overlapping stock. An optional split sill uses an observed west-stock interlock.
 inline constexpr unsigned crownStockColumns=32;
 inline constexpr float crownStockPitch=.069f;
-inline constexpr unsigned crownEditFields=27;
+inline constexpr unsigned crownEditFields=30;
 struct CrownReservoir {
     unsigned first=0,columns=crownStockColumns;
     bool valid() const {
@@ -39,6 +39,17 @@ struct CourseDraft {
     bool splitGate=false;
     float triggerX=-1.1f;
     unsigned triggerCount=40;
+    bool finishEnabled=false;
+    float finishZ=0.f,finishHalfWidth=.85f;
+    static constexpr float finishPlane=15.1f;
+    // Test the actual crossing, not the endpoint of a fast diagonal step.
+    bool finishCrossing(float x0,float z0,float x1,float z1,float& crossingZ) const {
+        if(!(x0<finishPlane&&x1>=finishPlane))return false;
+        crossingZ=z0+(z1-z0)*(finishPlane-x0)/(x1-x0);
+        return true;
+    }
+    bool finishContains(float z) const {return std::abs(z-finishZ)<=finishHalfWidth;}
+
     bool westTrigger(bool white,float x,float vx) const {
         return enabled&&splitGate&&white&&std::abs(x-triggerX)<.35f&&vx>.5f;
     }
@@ -61,6 +72,7 @@ struct CourseDraft {
             &&in(gateX,-3.16f,-2.95f)&&launchValid(startX,startZ)
             &&launchValid(alternateX,alternateZ)&&(!alternateSelected||alternateEnabled)
             &&westPad.valid()&&eastPad.valid()
+            &&in(finishZ,-1.f,1.f)&&in(finishHalfWidth,.35f,1.25f)&&std::abs(finishZ)+finishHalfWidth<=1.68f
             &&in(triggerX,-2.3f,2.f)&&triggerCount>=1&&triggerCount<=128
             &&in(hazardX,3,12)&&in(hazardZ,-1.50f,1.50f)
             &&hazardRows<=5&&west<=18&&east<=18
@@ -111,6 +123,9 @@ inline bool editCourseField(CourseDraft& result,unsigned field,int direction) {
     case 22:d.alternateX+=direction*.10f;break;case 23:d.alternateZ+=direction*.10f;break;
     case 24:d.splitGate=direction>0;break;case 25:d.triggerX+=direction*.20f;break;
     case 26:d.triggerCount=unsigned(std::clamp(int(d.triggerCount)+direction*5,1,128));break;
+    case 27:d.finishEnabled=direction>0;break;
+    case 28:d.finishZ+=direction*.10f;break;
+    case 29:d.finishHalfWidth+=direction*.10f;break;
     default:return false;
     }
     if(!d.valid())return false;
@@ -119,7 +134,7 @@ inline bool editCourseField(CourseDraft& result,unsigned field,int direction) {
 inline bool writeCourse(std::ostream& out,const CourseDraft& d) {
     if(!d.enabled||!d.valid())return false;
     out.imbue(std::locale::classic());
-    out<<"SCREEFALL-COURSE 4\n"<<std::setprecision(std::numeric_limits<float>::max_digits10)
+    out<<"SCREEFALL-COURSE 5\n"<<std::setprecision(std::numeric_limits<float>::max_digits10)
        <<d.hillX<<' '<<d.hillZ<<' '<<d.hillHeight<<'\n'
        <<d.gateX<<' '<<d.startX<<' '<<d.startZ<<'\n'
        <<d.hazardX<<' '<<d.hazardZ<<' '<<d.hazardRows<<'\n'
@@ -128,13 +143,14 @@ inline bool writeCourse(std::ostream& out,const CourseDraft& d) {
        <<d.hazard2X<<' '<<d.hazard2Z<<' '<<d.hazard2Rows<<'\n'
        <<d.westPad.first<<' '<<d.westPad.columns<<' '<<d.eastPad.first<<' '<<d.eastPad.columns<<'\n'
        <<d.alternateX<<' '<<d.alternateZ<<' '<<unsigned(d.alternateEnabled)<<' '<<unsigned(d.alternateSelected)<<'\n'
-       <<unsigned(d.splitGate)<<' '<<d.triggerX<<' '<<d.triggerCount<<'\n';
+       <<unsigned(d.splitGate)<<' '<<d.triggerX<<' '<<d.triggerCount<<'\n'
+       <<unsigned(d.finishEnabled)<<' '<<d.finishZ<<' '<<d.finishHalfWidth<<'\n';
     return bool(out);
 }
 inline bool readCourse(std::istream& in,CourseDraft& result) {
     in.imbue(std::locale::classic());std::string magic,tail;unsigned version;
     CourseDraft d;d.enabled=true;
-    if(!(in>>magic>>version)||magic!="SCREEFALL-COURSE"||(version<1||version>4)||
+    if(!(in>>magic>>version)||magic!="SCREEFALL-COURSE"||(version<1||version>5)||
        !(in>>d.hillX>>d.hillZ>>d.hillHeight>>d.gateX>>d.startX>>d.startZ
         >>d.hazardX>>d.hazardZ>>d.hazardRows>>d.west>>d.east))return false;
     if(version>=2&&!(in>>d.hill2X>>d.hill2Z>>d.hill2Height>>d.hazard2X>>d.hazard2Z>>d.hazard2Rows))return false;
@@ -148,10 +164,18 @@ inline bool readCourse(std::istream& in,CourseDraft& result) {
         if(!(in>>split>>d.triggerX>>d.triggerCount)||split>1)return false;
         d.splitGate=split!=0;
     }
+    if(version>=5){unsigned finish;
+        if(!(in>>finish>>d.finishZ>>d.finishHalfWidth)||finish>1)return false;
+        d.finishEnabled=finish!=0;
+    }
     if(!d.valid())return false;
     if(in>>tail)return false;
     if(!in.eof())return false;
     result=d;return true;
+}
+inline std::filesystem::path crownSlotPath(const std::filesystem::path& base,unsigned slot) {
+    if(slot==0)return base;
+    return base.parent_path()/(base.stem().wstring()+L"-"+std::to_wstring(slot+1)+base.extension().wstring());
 }
 // Write the new file beside the old one and replace only after a successful
 // complete write. Failed validation/write/rename leaves the old course intact.
