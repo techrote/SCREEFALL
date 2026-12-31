@@ -72,7 +72,7 @@ int main(){
     for(size_t i=0;stockSame&&i<main.pos.size();++i)if((main.phase[i]&255u)!=3){auto a=main.pos[i],c=alt.pos[i];stockSame=a.x==c.x&&a.y==c.y&&a.z==c.z&&a.w==c.w;}
     expect(stockSame&&q[0].cells==b[0].cells&&q[1].cells==b[1].cells,"switch launch preserves non-rider particles and exact phase identities");
     auto data=encode(other);CourseDraft reloaded;
-    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 3 complete canonical round trip");
+    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 4 complete canonical round trip");
     expect(sameGeometry(alt,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{reloaded.west,reloaded.east},reloaded)),"saved active launch reconstructs exact actual scene");
     expect(other.toggleLaunch()&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{other.west,other.east},other)),"return to primary restores exact authored scene");
     auto reject=[&](CourseDraft invalid,const char* label){expect(!invalid.valid()&&encode(invalid).empty(),label);};
@@ -92,6 +92,32 @@ int main(){
     expect(editCourseField(edit,21,-1)&&!edit.alternateSelected&&!edit.toggleLaunch(),"disabling alternate returns primary without erasing coordinates");
     const auto before=encode(edit);
     expect(!editCourseField(edit,crownEditFields,1)&&!editCourseField(edit,17,0)&&encode(edit)==before,"invalid editor input no mutation");
+    CourseDraft split=d;split.splitGate=true;
+    auto divided=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{split.west,split.east},split);
+    unsigned westGate=0,eastGate=0,divider=0;bool gatePositions=true;
+    for(size_t i=0;i<divided.pos.size();++i){
+        const auto p=divided.pos[i];const auto flags=divided.phase[i]&0xff00u;
+        if((divided.phase[i]&255u)==2){
+            if(flags==(heldBy(0)&0xff00u)){++westGate;gatePositions&=p.z<0;}
+            if(flags==(heldBy(2)&0xff00u)){++eastGate;gatePositions&=p.z>=0;}
+        }
+        if((divided.phase[i]&255u)==1&&p.z==0&&p.x>-5.49f&&p.x<split.gateX&&
+           p.y>terrain(p.x,p.z,Course::CrownBasin)+.04f&&(divided.phase[i]&kFlagPinned))++divider;
+    }
+    expect(divided.grips.size()==3&&divided.grips[2].center.x==split.gateX,"split creates independent native east grip");
+    expect(westGate==30*24&&eastGate==31*24&&gatePositions,"actual sill grains assigned by lateral side");
+    auto sb=stockBounds(divided);expect(sb[0].cells==b[0].cells&&sb[1].cells==b[1].cells,"split preserves both finite native stocks");
+    expect(divider>700,"pinned native divide prevents lateral bypass");
+    expect(split.westTrigger(true,split.triggerX,.51f)&&!split.westTrigger(false,split.triggerX,1.f)&&
+           !split.westTrigger(true,split.triggerX,-1.f)&&!split.westTrigger(true,split.triggerX+.4f,1.f),"sensor accepts only actual downstream moving white stock");
+    expect(split.eastRelease(0,0,40)==0&&split.eastRelease(0,30,39)==0&&split.eastRelease(0,31,40)==31&&
+           split.eastRelease(31,99,0)==31&&d.eastRelease(0,31,40)==0,"east stays held without threshold and latches once on actual observation");
+    CourseDraft v3;std::string legacy=encode(d);legacy.replace(17,1,"3");legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);
+    expect(decode(legacy,v3)&&!v3.splitGate&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{v3.west,v3.east},v3)),"version 3 upgrade keeps exact shared-sill scene");
+    CourseDraft splitLoaded;expect(decode(encode(split),splitLoaded)&&splitLoaded.splitGate&&sameGeometry(divided,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{splitLoaded.west,splitLoaded.east},splitLoaded)),"split native scene survives V4 round trip");
+    expect(editCourseField(split,25,1)&&editCourseField(split,26,1)&&split.triggerCount==45&&split.triggerX>-1.1f&&editCourseField(split,24,-1)&&!split.splitGate,"all new fields editable independently");
+    invalid=split;invalid.triggerCount=0;reject(invalid,"zero threshold refused");
+    invalid=split;invalid.triggerX=-3.f;reject(invalid,"upstream sensor refused");
     // Real file persistence in private temporary directory; no existing user files.
     auto dir=std::filesystem::temp_directory_path()/("screefall-course-contract-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::error_code ec;if(!std::filesystem::create_directory(dir,ec))return 2;

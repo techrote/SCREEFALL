@@ -13,10 +13,10 @@ namespace screefall {
 // A disabled draft never changes canonical built-ins.
 // Each side's reservoir occupies a bounded subset of the original stock pad.
 // Separate longitudinal placements permit a staggered arrival without scripted
-// flow or overlapping stock. The physical gate remains the original shared sill.
+// flow or overlapping stock. An optional split sill uses an observed west-stock interlock.
 inline constexpr unsigned crownStockColumns=32;
 inline constexpr float crownStockPitch=.069f;
-inline constexpr unsigned crownEditFields=24;
+inline constexpr unsigned crownEditFields=27;
 struct CrownReservoir {
     unsigned first=0,columns=crownStockColumns;
     bool valid() const {
@@ -36,6 +36,15 @@ struct CourseDraft {
     CrownReservoir westPad{},eastPad{};
     float alternateX=1.05f,alternateZ=-1.77f;
     bool alternateEnabled=false,alternateSelected=false;
+    bool splitGate=false;
+    float triggerX=-1.1f;
+    unsigned triggerCount=40;
+    bool westTrigger(bool white,float x,float vx) const {
+        return enabled&&splitGate&&white&&std::abs(x-triggerX)<.35f&&vx>.5f;
+    }
+    unsigned eastRelease(unsigned latched,unsigned tick,unsigned observed) const {
+        return latched?latched:(enabled&&splitGate&&tick&&observed>=triggerCount?tick:0);
+    }
     float launchX() const {return alternateSelected?alternateX:startX;}
     float launchZ() const {return alternateSelected?alternateZ:startZ;}
     bool launchValid(float x,float z) const {
@@ -52,6 +61,7 @@ struct CourseDraft {
             &&in(gateX,-3.16f,-2.95f)&&launchValid(startX,startZ)
             &&launchValid(alternateX,alternateZ)&&(!alternateSelected||alternateEnabled)
             &&westPad.valid()&&eastPad.valid()
+            &&in(triggerX,-2.3f,2.f)&&triggerCount>=1&&triggerCount<=128
             &&in(hazardX,3,12)&&in(hazardZ,-1.50f,1.50f)
             &&hazardRows<=5&&west<=18&&east<=18
             &&in(hill2X,1,12)&&in(hill2Z,-1,1)&&in(hill2Height,-.25f,.45f)
@@ -99,6 +109,8 @@ inline bool editCourseField(CourseDraft& result,unsigned field,int direction) {
     case 19:padColumns(d.eastPad);break;case 20:padFirst(d.eastPad);break;
     case 21:d.alternateEnabled=direction>0;if(!d.alternateEnabled)d.alternateSelected=false;break;
     case 22:d.alternateX+=direction*.10f;break;case 23:d.alternateZ+=direction*.10f;break;
+    case 24:d.splitGate=direction>0;break;case 25:d.triggerX+=direction*.20f;break;
+    case 26:d.triggerCount=unsigned(std::clamp(int(d.triggerCount)+direction*5,1,128));break;
     default:return false;
     }
     if(!d.valid())return false;
@@ -107,7 +119,7 @@ inline bool editCourseField(CourseDraft& result,unsigned field,int direction) {
 inline bool writeCourse(std::ostream& out,const CourseDraft& d) {
     if(!d.enabled||!d.valid())return false;
     out.imbue(std::locale::classic());
-    out<<"SCREEFALL-COURSE 3\n"<<std::setprecision(std::numeric_limits<float>::max_digits10)
+    out<<"SCREEFALL-COURSE 4\n"<<std::setprecision(std::numeric_limits<float>::max_digits10)
        <<d.hillX<<' '<<d.hillZ<<' '<<d.hillHeight<<'\n'
        <<d.gateX<<' '<<d.startX<<' '<<d.startZ<<'\n'
        <<d.hazardX<<' '<<d.hazardZ<<' '<<d.hazardRows<<'\n'
@@ -115,21 +127,26 @@ inline bool writeCourse(std::ostream& out,const CourseDraft& d) {
        <<d.hill2X<<' '<<d.hill2Z<<' '<<d.hill2Height<<'\n'
        <<d.hazard2X<<' '<<d.hazard2Z<<' '<<d.hazard2Rows<<'\n'
        <<d.westPad.first<<' '<<d.westPad.columns<<' '<<d.eastPad.first<<' '<<d.eastPad.columns<<'\n'
-       <<d.alternateX<<' '<<d.alternateZ<<' '<<unsigned(d.alternateEnabled)<<' '<<unsigned(d.alternateSelected)<<'\n';
+       <<d.alternateX<<' '<<d.alternateZ<<' '<<unsigned(d.alternateEnabled)<<' '<<unsigned(d.alternateSelected)<<'\n'
+       <<unsigned(d.splitGate)<<' '<<d.triggerX<<' '<<d.triggerCount<<'\n';
     return bool(out);
 }
 inline bool readCourse(std::istream& in,CourseDraft& result) {
     in.imbue(std::locale::classic());std::string magic,tail;unsigned version;
     CourseDraft d;d.enabled=true;
-    if(!(in>>magic>>version)||magic!="SCREEFALL-COURSE"||(version!=1&&version!=2&&version!=3)||
+    if(!(in>>magic>>version)||magic!="SCREEFALL-COURSE"||(version<1||version>4)||
        !(in>>d.hillX>>d.hillZ>>d.hillHeight>>d.gateX>>d.startX>>d.startZ
         >>d.hazardX>>d.hazardZ>>d.hazardRows>>d.west>>d.east))return false;
     if(version>=2&&!(in>>d.hill2X>>d.hill2Z>>d.hill2Height>>d.hazard2X>>d.hazard2Z>>d.hazard2Rows))return false;
-    if(version==3) {
+    if(version>=3) {
         unsigned enabled,selected;
         if(!(in>>d.westPad.first>>d.westPad.columns>>d.eastPad.first>>d.eastPad.columns
              >>d.alternateX>>d.alternateZ>>enabled>>selected)||enabled>1||selected>1)return false;
         d.alternateEnabled=enabled!=0;d.alternateSelected=selected!=0;
+    }
+    if(version>=4){unsigned split;
+        if(!(in>>split>>d.triggerX>>d.triggerCount)||split>1)return false;
+        d.splitGate=split!=0;
     }
     if(!d.valid())return false;
     if(in>>tail)return false;

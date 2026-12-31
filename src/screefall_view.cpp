@@ -156,7 +156,9 @@ struct View {
    }
   }
   if(ride->draft().enabled&&f.result==Result::Ready){const auto d=ride->draft();
-   for(float z=-width;z<width;z+=.22f)line(project({d.gateX,t(d.gateX,z)+.16f,z}),project({d.gateX,t(d.gateX,z+.11f)+.16f,z+.11f}),RGB(255,196,91),3);
+   for(float z=-width;z<width;z+=.22f)line(project({d.gateX,t(d.gateX,z)+.16f,z}),project({d.gateX,t(d.gateX,z+.11f)+.16f,z+.11f}),d.splitGate&&z>=0?RGB(107,191,255):RGB(255,196,91),3);
+   if(d.splitGate)for(float z=-1.7f;z<-.08f;z+=.20f)
+       line(project({d.triggerX,t(d.triggerX,z)+.16f,z}),project({d.triggerX,t(d.triggerX,z+.10f)+.16f,z+.10f}),RGB(220,245,255),2);
    auto cross=[&](float x,float z,COLORREF color){auto q=project({x,t(x,z)+.16f,z});line({q.x-7,q.y},{q.x+7,q.y},color,2);line({q.x,q.y-7},{q.x,q.y+7},color,2);};
    cross(d.hillX,d.hillZ,RGB(113,233,218));cross(d.hazardX,d.hazardZ,RGB(255,111,80));
    // Show actual selected stock footprints and the alternative launch, not a forced route.
@@ -212,12 +214,13 @@ struct View {
        carve?f.planarSpeed:f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
   label(20,h-123,stats,RGB(221,237,242));
   if(ride->draft().enabled){
-    const auto d=ride->draft();const wchar_t* names[]={L"Hill X",L"Hill Z",L"Hill rise",L"Gate X",L"Start X",L"Start Z",L"Rock X",L"Rock Z",L"Rock rows",L"West rows",L"East rows",L"Hill 2 X",L"Hill 2 Z",L"Hill 2 rise",L"Rock 2 X",L"Rock 2 Z",L"Rock 2 rows",L"West pad length",L"West pad offset",L"East pad length",L"East pad offset",L"Enable alternate",L"Alt start X",L"Alt start Z"};
-    const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east),d.hill2X,d.hill2Z,d.hill2Height,d.hazard2X,d.hazard2Z,float(d.hazard2Rows),float(d.westPad.columns),float(d.westPad.first),float(d.eastPad.columns),float(d.eastPad.first),float(d.alternateEnabled),d.alternateX,d.alternateZ};
+    const auto d=ride->draft();const wchar_t* names[]={L"Hill X",L"Hill Z",L"Hill rise",L"Gate X",L"Start X",L"Start Z",L"Rock X",L"Rock Z",L"Rock rows",L"West rows",L"East rows",L"Hill 2 X",L"Hill 2 Z",L"Hill 2 rise",L"Rock 2 X",L"Rock 2 Z",L"Rock 2 rows",L"West pad length",L"West pad offset",L"East pad length",L"East pad offset",L"Enable alternate",L"Alt start X",L"Alt start Z",L"Split sill",L"West sensor X",L"West grain count"};
+    const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east),d.hill2X,d.hill2Z,d.hill2Height,d.hazard2X,d.hazard2Z,float(d.hazard2Rows),float(d.westPad.columns),float(d.westPad.first),float(d.eastPad.columns),float(d.eastPad.first),float(d.alternateEnabled),d.alternateX,d.alternateZ,float(d.splitGate),d.triggerX,float(d.triggerCount)};
     static_assert(sizeof(names)/sizeof(names[0])==screefall::crownEditFields);
     static_assert(sizeof(values)/sizeof(values[0])==screefall::crownEditFields);
     fill({14,158,w-14,205},RGB(13,27,40));
     swprintf_s(stats,L"EDIT %u/%u | %ls = %.2f | +/- | F9 next | F10 save / F11 load",editField+1,screefall::crownEditFields,names[editField],values[editField]);label(20,160,stats,RGB(255,198,91));
+    if(d.splitGate){swprintf_s(stats,L"EAST SILL %ls | moving west grains %u/%u",f.secondRelease?L"RELEASED":L"HELD",f.triggerStock,d.triggerCount);label(20,138,stats,RGB(255,198,91));}
     label(20,181,(d.alternateSelected?L"ALT launch | ":L"PRIMARY launch | ")+editStatus+(d.alternateEnabled?L" | L switches":L""),RGB(167,208,226));
   }else if(!editStatus.empty()&&!crown){label(20,99,editStatus,RGB(255,198,91));}
   else if(crown){fill({14,135,600,158},RGB(13,27,40));const auto stock=ride->crownStock();swprintf_s(stats,L"STOCK LAB | U west %u rows / I east %u rows (READY) | L launch",stock.west,stock.east);label(20,138,stats,RGB(167,208,226));}

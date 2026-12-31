@@ -87,6 +87,7 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
     auto t=[&](float x,float z){return terrain(x,z,course)+draft.offset(x,z);};
     s.grips={{{gateX,t(gateX,0),0}},{{sx,t(sx,sz)+.11f,sz}}};
     if(rift)s.grips.push_back({{4.55f,t(4.55f,.92f),.92f}});
+    if(crown&&draft.enabled&&draft.splitGate)s.grips.push_back({{gateX,t(gateX,0),0}});
     if(needle)s.grips.push_back({{4.55f,t(4.55f,-.86f),-.86f}});
     if(whiteout)s.grips.push_back({{3.6f,t(3.6f,-.65f),-.65f}});
     if(xl)s.grips.push_back({{7.30f,t(7.30f,.70f),.70f}});
@@ -113,8 +114,12 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
             add(cell.x,t(cell.x,cell.z)+cell.row*pitch+.018f,cell.z,m);
         });
         for(int iz=-30;iz<=30;++iz)for(int iy=1;iy<=24;++iy){
-            float z=iz*pitch;add(gateX,t(gateX,z)+iy*pitch,z,gate,heldBy(0));
+            float z=iz*pitch;add(gateX,t(gateX,z)+iy*pitch,z,gate,heldBy(draft.enabled&&draft.splitGate&&iz>=0?2:0));
         }
+        // True pinned divide prevents east stock bypassing the held east sill.
+        if(draft.enabled&&draft.splitGate)
+            for(float x=gateX-pitch;x>-5.53f+.035f;x-=pitch)for(int iy=1;iy<=24;++iy)
+                add(x,t(x,0)+iy*pitch,0,rock,kFlagPinned);
         if(draft.enabled)for(int hazard=0;hazard<2;++hazard)for(int ix=-2;ix<=2;++ix)for(int iz=-3;iz<=3;++iz)
             for(unsigned iy=1;iy<=(hazard?draft.hazard2Rows:draft.hazardRows);++iy){
                 float x=(hazard?draft.hazard2X:draft.hazardX)+ix*pitch,z=(hazard?draft.hazard2Z:draft.hazardZ)+iz*pitch;
@@ -323,6 +328,7 @@ void Ride::sample(){
     const float ground=this->ground(f_.board.x,f_.board.z);
     for(const auto& p:particles_)if(powderMaterial(p.material)) {
         ++f_.snowCount;f_.movingPowder+=p.velocity.x*p.velocity.x+p.velocity.y*p.velocity.y+p.velocity.z*p.velocity.z>.25f;total+=p.position.x;f_.snowPast+=p.position.x>((course_==Course::RiftCrossing||course_==Course::CrownBasin)?-2.85f:course_==Course::BlackNeedle?-2.85f:isWhiteout(course_)?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
+        if(course_==Course::CrownBasin&&draft_.westTrigger(p.material==snow,p.position.x,p.velocity.x))++f_.triggerStock;
         if(course_==Course::RiftCrossing && p.material==snow && p.position.x>1.45f && p.position.x<2.15f && p.velocity.x>.5f) ++f_.triggerStock;
         if(course_==Course::BlackNeedle && p.position.x>1.70f && p.position.x<2.35f && p.velocity.x>.5f) ++f_.triggerStock;
         if(course_==Course::WhiteoutXL && p.position.x>4.05f && p.position.x<4.75f && p.velocity.x>.5f) ++f_.triggerStock;
@@ -449,6 +455,10 @@ void Ride::advance(Input input){
         f_.score+=profile_==Profile::Reference?dt*f_.speed*(1.f+.5f*std::abs(input.steer)):dt*f_.planarSpeed;
         p.grips[0].center.y+=std::min((needle||rift||crown)?2.00f:1.25f,f_.ticks*.035f);
         p.grips[1].center=f_.board;
+        if(crown&&draft_.enabled&&draft_.splitGate){
+            f_.secondRelease=draft_.eastRelease(f_.secondRelease,f_.ticks,f_.triggerStock);
+            if(f_.secondRelease)p.grips[2].center.y+=std::min(2.f,(f_.ticks-f_.secondRelease)*.035f);
+        }
         if(needle||rift){
             // Measured material, not board position, time, or a pre-scripted outcome.
             if(!f_.secondRelease&&f_.triggerStock>=40)f_.secondRelease=f_.ticks;
