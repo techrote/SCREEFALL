@@ -51,3 +51,8 @@ if(WIN32)
 add_test(NAME native-crown-view COMMAND screefall-play --crown-witness "${CMAKE_CURRENT_BINARY_DIR}/crown-view-witness")
 set_tests_properties(native-crown-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-stock-view COMMAND screefall-play --stock-witness "${CMAKE_CURRENT_BINARY_DIR}/stock-view-witness")
+set_tests_properties(native-stock-view PROPERTIES LABELS GPU)
+endif()

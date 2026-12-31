@@ -41,7 +41,8 @@ struct View {
   if(k=='K'){clear();fresh();paused=false;camera=Camera::Overview;ride->selectProfile(ride->profile()==Profile::Skimmer?Profile::FlowCarve:Profile::Skimmer);}
   if(k=='J'){clear();fresh();paused=false;camera=Camera::Overview;const auto p=ride->profile();ride->selectProfile(p==Profile::TwinRunner?Profile::DeepSled:p==Profile::DeepSled?Profile::FlowCarve:Profile::TwinRunner);}
   if(k=='M'){clear();fresh();paused=false;camera=Camera::Overview;ride->selectProfile(ride->profile()==Profile::Reference?Profile::FlowCarve:Profile::Reference);}
-  if(k=='L'&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){const auto profile=ride->profile();const bool other=!ride->shoulderStart();clear();fresh();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,profile,other);}
+  if(k=='L'&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){const auto profile=ride->profile();const bool other=!ride->shoulderStart();const auto stock=ride->crownStock();clear();fresh();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,profile,other,stock);}
+  if((k=='U'||k=='I')&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){auto stock=ride->crownStock();if(k=='U')stock.west=screefall::nextStockDepth(stock.west);else stock.east=screefall::nextStockDepth(stock.east);if(ride->setCrownStock(stock)){clear();fresh();}}
   if(k=='R'){clear();fresh();paused=false;camera=Camera::Overview;ride->reset();}
   if(k=='1'||k=='2'||k=='3'||k=='4'||k=='5'||k=='6'||k=='7'||k==VK_F7||k==VK_F6||k==VK_F5||k==VK_F4||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=(k=='7'||k==VK_F7)?Course::CrownBasin:(k=='6'||k==VK_F6)?Course::RiftCrossing:(k=='5'||k==VK_F5)?Course::BlackNeedle:(k=='4'||k==VK_F4)?Course::WhiteoutXL:(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();fresh();paused=false;camera=Camera::Overview;const auto profile=ride->profile();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c,profile);}
  }
@@ -161,6 +162,7 @@ struct View {
   wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
        carve?f.planarSpeed:f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
   label(20,h-123,stats,RGB(221,237,242));
+  if(crown){fill({14,135,600,158},RGB(13,27,40));const auto stock=ride->crownStock();swprintf_s(stats,L"STOCK LAB | U west %u rows / I east %u rows (READY) | L launch",stock.west,stock.east);label(20,138,stats,RGB(167,208,226));}
   if(carve){
     swprintf_s(stats,L"Heading %+.0f deg   |   Slip %+.2f m/s   |   Powder carrier %.2f / %.2f m/s",f.heading*57.29578f,f.slip,f.carrierX,f.carrierZ);
     label(20,h-102,stats,RGB(184,221,230));
@@ -373,6 +375,42 @@ int runnersWitness(std::filesystem::path dir){
 
 
 // Same ordinary action path as gameplay; distinguish native material IDs, not proximity alone.
+
+int stockWitness(std::filesystem::path dir){
+ View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,Profile::FlowCarve);
+ unsigned bad=0,n=0;auto test=[&](bool ok,const char* msg){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",msg);}};
+ auto count=[&](){std::array<unsigned,4> c{};for(auto& p:v.ride->particles()){c[0]+=p.material==0;c[1]+=p.material==6;c[2]+=p.material==7;c[3]+=!std::isfinite(p.position.x)||!std::isfinite(p.position.y)||!std::isfinite(p.position.z);}return c;};
+ const auto base=v.ride->frame();const auto start=count();
+ test(base.snowCount==15808,"unchanged default native stock");
+ v.key('U',true);test(v.ride->crownStock().west==18&&v.ride->frame().snowCount==base.snowCount+3040,"west native rows expanded only");
+ v.key('I',true);test(v.ride->frame().snowCount==2*32*19*18,"maximum both native stocks");
+ for(unsigned i=0;i<70;++i)v.step();test(v.ride->frame().snowPast<=base.snowPast+12,"maximum retained by gate");
+ for(unsigned i=0;i<4;++i)v.key('I',true);
+ v.key('U',true);test(v.ride->crownStock().west==0&&count()[0]==0&&count()[1]==start[1],"west removed, east retained");
+ const auto east=count();test(v.ride->frame().authoredPinned==base.authoredPinned,"terrain unaffected");
+ v.key('L',true);test(v.ride->shoulderStart()&&count()==east,"launch choice preserves stock");
+ v.key('K',true);test(count()==east,"rig change preserves stock");
+ v.key('K',true);v.key('L',true);
+ test(v.save(dir/L"01-east-only-ready.bmp"),"east-only ready capture");
+ for(unsigned i=0;i<70;++i)v.step();
+ test(v.ride->frame().snowPast<16,"sealed east-only control");
+ v.key('R',true);v.key(VK_SPACE,true);
+ const auto configured=v.ride->crownStock();v.key('I',true);
+ test(v.ride->crownStock().east==configured.east,"live edits refused");
+ unsigned downstream=0,peak=0,carrierTicks=0;float maxCarrier=0;for(unsigned i=0;i<240&&v.ride->frame().result==Result::Riding;++i){
+   const auto f=v.ride->frame();v.brake=i<155;v.left=f.board.z+.45f*f.lateral>.20f;v.right=f.board.z+.45f*f.lateral<-.05f;v.flat=!(v.left||v.right);v.straighten=v.flat;v.step();auto g=v.ride->frame();carrierTicks+=g.lowerMovingSupport>=6&&g.carrierX>.1f;maxCarrier=std::max(maxCarrier,g.carrierX);unsigned passed=0;for(auto& p:v.ride->particles())passed+=p.material==6&&p.position.x>1.f&&p.velocity.x>.5f;
+   downstream=std::max(downstream,passed);peak=std::max(peak,v.ride->frame().movingPowder);}
+ test(downstream>100&&peak>1000&&count()==east,"actual east native flow downstream and conserved");
+ test(v.save(dir/L"02-east-live.bmp"),"live capture");
+ test(carrierTicks>10&&maxCarrier>.1f,"east-only stock carries rider");
+ v.key('R',true);test(count()==east&&v.ride->frame().ticks==0,"reset reproduces selected finite stock");
+ v.key('I',true);v.key('I',true);test(v.ride->frame().snowCount==0,"both empty control");
+ v.key(VK_SPACE,true);for(unsigned i=0;i<100&&v.ride->frame().result==Result::Riding;++i)v.step();
+ test(v.ride->frame().movingPowder==0&&v.ride->frame().carrierX==0&&v.ride->frame().supportSamples==0,"empty control has no artificial carrier");
+ v.key('R',true);v.key('U',true);v.key('I',true);test(v.ride->frame().snowCount==2*32*19*4,"shallow native stock");
+ v.key('7',true);test(count()==start,"course reselect restores canonical authoring");
+ std::printf("STOCK east-only %u/%u/%u downstream peak %u moving %u | carrier ticks %u peak %.3f | %u checks, %u failed\n",east[0],east[1],east[2],downstream,peak,carrierTicks,maxCarrier,n,bad);return bad?1:0;
+}
 
 int crownWitness(std::filesystem::path dir){
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);v.key('7',true);
@@ -698,14 +736,14 @@ LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
- std::wstring args=command;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
+ std::wstring args=command;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
  if(args.rfind(prefix,0)==0){setFatalQuiet(true);auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
   std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
-  return crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
+  return stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;
  auto wnd=CreateWindowExW(0,wc.lpszClassName,L"SCREEFALL - Avalanche Surfing",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1120,760,nullptr,nullptr,inst,&v);
  if(!wnd)return 2;ShowWindow(wnd,show);SetTimer(wnd,1,12,nullptr);
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}return int(m.wParam);
-}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--crown-witness ")&&!std::wstring(command).starts_with(L"--rift-witness ")&&!std::wstring(command).starts_with(L"--runners-witness ")&&!std::wstring(command).starts_with(L"--needle-witness ")&&!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness ")&&!std::wstring(command).starts_with(L"--carve-witness ")&&!std::wstring(command).starts_with(L"--xl-witness ")&&!std::wstring(command).starts_with(L"--skimmer-witness ")&&!std::wstring(command).starts_with(L"--skimmer-powder-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
+}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--stock-witness ")&&!std::wstring(command).starts_with(L"--crown-witness ")&&!std::wstring(command).starts_with(L"--rift-witness ")&&!std::wstring(command).starts_with(L"--runners-witness ")&&!std::wstring(command).starts_with(L"--needle-witness ")&&!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness ")&&!std::wstring(command).starts_with(L"--carve-witness ")&&!std::wstring(command).starts_with(L"--xl-witness ")&&!std::wstring(command).starts_with(L"--skimmer-witness ")&&!std::wstring(command).starts_with(L"--skimmer-powder-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}

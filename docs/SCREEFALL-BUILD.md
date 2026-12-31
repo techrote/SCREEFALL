@@ -130,3 +130,9 @@ Select **6/F6**. Use Flow Carve, brake into the white moving stock, then turn to
 Select **7/F7**. **L** in Ready switches between the upper launch and the spatially separate lower shoulder starting point; no change while riding. **R** restores the selected physical start. Steer into the shared central trough; slow if you miss the current, and re-enter as the advancing material reaches you. HUD counts real moving white, blue and ochre higher-friction grit supports, independent of the renderer.
 
 `ctest --test-dir build-screefall -R '^native-crown-view$' --output-on-failure` runs the exact native shared action and offscreen GDI witness with no-drop, upper direct, lower shoulder and feedback-disabled controls. It requires all material identities conserved, both moving fronts converging and reaching the runout, recorded mixed support, actual dry-to-carried recovery and a completed ride. No hardware input, public binary release or measured display FPS.
+
+## Crown Stock Lab - native authored stock
+
+Use **U/I** in Ready on Crown Basin; each cycles one native reservoir independently (13/18/0/4/8 rows: 608 grains per row). A reset or rig/launch change preserves the authored depths. Re-select Crown (7/F7) for defaults. Live edits are rejected; no runtime spawn or deletion during play. The same terrain, gate and board remain physical. A 0/0 dry control is intended to remove all native carrier support.
+
+`ctest --test-dir build-screefall -R '^native-stock-view$' --output-on-failure` or `screefall-play.exe --stock-witness StockWitness` verifies actual native stock edits, maximum gate retention, unilateral current and carried rider, reset, shallow stock, live lock, empty control and offscreen GDI captures. Run GPU witnesses separately from other GPU-intensive work.

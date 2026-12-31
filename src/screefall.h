@@ -4,6 +4,9 @@
 namespace screefall {
 enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin };
 enum class Result { Ready, Riding, Finished, Wipeout };
+// Authored crown stock depths, in native grain rows. Other courses remain unchanged.
+struct CrownStock { unsigned west=13,east=13; };
+inline unsigned nextStockDepth(unsigned n){return n==13?18:n==18?0:n==0?4:n==4?8:13;}
 struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; };
 struct Frame {
     Result result=Result::Ready;
@@ -31,6 +34,7 @@ class Ride {
     Profile profile_;
     CarveMotion carve_{};
     unsigned authoredPinned_=0;
+    CrownStock stock_{};
     Scene scene_;
     Sim sim_;
     Frame f_;
@@ -38,10 +42,12 @@ class Ride {
     float startMean_=0; bool feedback_=true, withBoard_=true, shoulderStart_=false;
     void sample();
 public:
-    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference,bool shoulderStart=false);
+    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference,bool shoulderStart=false,CrownStock stock={});
     Course course() const {return course_;}
     Profile profile() const {return profile_;}
     bool shoulderStart() const {return shoulderStart_;}
+    CrownStock crownStock() const {return stock_;}
+    bool setCrownStock(CrownStock stock);
     void selectProfile(Profile profile);
     void reset();
     void drop();

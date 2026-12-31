@@ -55,7 +55,7 @@ float terrain(float x,float z,Course course) {
     return 1.69f-.34f*x+.20f*z*z+.065f*std::sin(x*3.f)*std::cos(z*4.f);
 }
 namespace {
-Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart) {
+Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,CrownStock stock) {
     const bool ridge=course==Course::RidgeChute, whiteout=isWhiteout(course),xl=course==Course::WhiteoutXL,needle=course==Course::BlackNeedle,rift=course==Course::RiftCrossing,crown=course==Course::CrownBasin;
     Scene s;
     s.boxMin={-3.05f,0,-1.50f}; s.boxMax={3.65f,4.5f,1.50f};
@@ -109,7 +109,7 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart)
         for(int ix=0;ix<306;++ix)for(int side:{-1,1})for(int iy=1;iy<=5;++iy){
             float x=-5.53f+ix*pitch,z=side*30*pitch;add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
         }
-        for(int ix=0;ix<32;++ix)for(int iz=4;iz<=22;++iz)for(int side:{-1,1})for(int iy=1;iy<=13;++iy){
+        for(int ix=0;ix<32;++ix)for(int iz=4;iz<=22;++iz)for(int side:{-1,1})for(unsigned iy=1;iy<=(side<0?stock.west:stock.east);++iy){
             float x=-5.38f+ix*pitch,z=side*iz*pitch;
             unsigned m=(iy<=3&&(ix+iz)%3==0)?crownGrit:(side<0?snow:riftLower);
             add(x,t(x,z)+iy*pitch+.018f,z,m);
@@ -275,18 +275,25 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart)
     return s;
 }
 }
-Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile,bool shoulderStart):course_(course),profile_(profile),scene_(makeScene(withBoard,course,profile,shoulderStart)),feedback_(feedback),withBoard_(withBoard),shoulderStart_(shoulderStart) {
+Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile,bool shoulderStart,CrownStock stock):course_(course),profile_(profile),stock_{std::min(18u,stock.west),std::min(18u,stock.east)},scene_(makeScene(withBoard,course,profile,shoulderStart,stock_)),feedback_(feedback),withBoard_(withBoard),shoulderStart_(shoulderStart) {
     for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
     sim_.load(scene_,true);
     reset();
 }
 void Ride::selectProfile(Profile profile){
     if(profile_!=profile&&(profile_==Profile::Skimmer||profile==Profile::Skimmer||broadFootprint(profile_)||broadFootprint(profile))){
-        scene_=makeScene(withBoard_,course_,profile,shoulderStart_);
+        scene_=makeScene(withBoard_,course_,profile,shoulderStart_,stock_);
         authoredPinned_=0;for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
         sim_.load(scene_,true);
     }
     profile_=profile;reset();
+}
+bool Ride::setCrownStock(CrownStock stock){
+    if(course_!=Course::CrownBasin||f_.result!=Result::Ready||stock.west>18||stock.east>18)return false;
+    if(stock.west==stock_.west&&stock.east==stock_.east)return true;
+    stock_=stock;scene_=makeScene(withBoard_,course_,profile_,shoulderStart_,stock_);
+    authoredPinned_=0;for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
+    sim_.load(scene_,true);reset();return true;
 }
 void Ride::reset(){
     sim_.reset(); f_={};carve_={};f_.board=scene_.grips[1].center;

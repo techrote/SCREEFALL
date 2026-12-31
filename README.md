@@ -47,3 +47,7 @@ Press **J** to cycle Twin Runner → Deep Sled → Flow Carve (each resets the s
 ## Crown Basin — converging material fronts
 
 **7/F7**: a 17.85 m main descent from paired native powder slabs into a broad common basin. White and blue are separate physical stocks; higher-friction ochre grit is a third real movable material within both slabs. Both powder fronts converge in the central trough; the board can sample both moving supports and grit. Use **L while READY** to switch to the lower shoulder intercept (not a mid-run teleport), then drop, steer toward the trough and let the avalanche reach you. The lower shoulder start permits a dry missed-intercept sequence followed by actual re-entry and a finish. **R** resets the chosen launch; **7/F7** selects the original Crown start again. See the [journal](docs/SCREEFALL-JOURNAL.md) for the 16/16 native witness and feedback-disabled control. Shared offscreen GDI/native actions, not human play or solved board dynamics.
+
+### Crown Stock Lab
+
+While **READY** on Crown (7/F7), press **U** for west or **I** for east to cycle each actual reservoir through 13 (canonical), 18, 0, 4 and 8 grain rows. This changes native solver stock, not an FX slider. Experiment with dry starts, unilateral flow and the maximum stock. **R**, **L** (launch) and the rig selectors retain the selected depths; selecting **7/F7** restores the canonical pair. Edits are locked during a ride. No terrain editing or permanent custom-course file yet.
