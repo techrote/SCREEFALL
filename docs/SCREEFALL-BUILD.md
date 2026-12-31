@@ -116,3 +116,10 @@ ctest --test-dir build-screefall -R '^native-runners-view$' --output-on-failure
 ```
 
 Native shared-handler GDI witness uses the same open-loop control times on Ridge Chute with actual CUDA particles, contrasting two board geometries and feedback-disabled runner. No OS foreground or human input. See exact evidence and caveats in the journal.
+
+
+## Rift Crossing — native transfer witness
+
+Select **6/F6**. Use Flow Carve, brake into the white moving stock, then turn toward the blue line after passing the right-hand reservoir gate; hop only when enough sideways momentum is present to cross the ridge. The alternate left line requires no hop. The white and blue support readouts count actual moving grains under the board's sampled footprint, not decorative markers; the carrier is bounded sampled flow, not a solved contact force. The HUD differentiates the armed sensor from the opened lower gate. Reset restores both stocks and closes both gates.
+
+`ctest --test-dir build-screefall -R '^native-rift-view$' --output-on-failure` exercises actual CUDA, normal shared ride controls, and offscreen GDI captures of ready, airborne, lower-only moving support, and finish. The matching no-drop, alternate left and feedback-disabled arms test distinct behavior. No physical foreground input or native Vulkan claim.

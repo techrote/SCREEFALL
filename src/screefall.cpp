@@ -5,18 +5,27 @@
 namespace screefall {
 namespace {
 constexpr float r=.035f,pitch=.069f;
-constexpr unsigned snow=0,rock=1,gate=2,board=3;
+constexpr unsigned snow=0,rock=1,gate=2,board=3,riftLower=6;
 bool isWhiteout(Course c){return c==Course::Whiteout||c==Course::WhiteoutXL;}
 constexpr float startX=-1.95f,finishX=3.15f;
 }
-float courseStart(Course c){return c==Course::BlackNeedle?-2.85f:isWhiteout(c)?-3.35f:c==Course::RidgeChute?-2.65f:startX;}
-float courseFinish(Course c){return c==Course::BlackNeedle?14.80f:isWhiteout(c)?9.8f:c==Course::RidgeChute?6.10f:finishX;}
-float courseWidth(Course c){return c==Course::BlackNeedle?2.04f:isWhiteout(c)?1.87f:c==Course::RidgeChute?1.59f:1.19f;}
+float courseStart(Course c){return c==Course::RiftCrossing?-2.75f:c==Course::BlackNeedle?-2.85f:isWhiteout(c)?-3.35f:c==Course::RidgeChute?-2.65f:startX;}
+float courseFinish(Course c){return c==Course::RiftCrossing?12.1f:c==Course::BlackNeedle?14.80f:isWhiteout(c)?9.8f:c==Course::RidgeChute?6.10f:finishX;}
+float courseWidth(Course c){return c==Course::RiftCrossing?2.02f:c==Course::BlackNeedle?2.04f:isWhiteout(c)?1.87f:c==Course::RidgeChute?1.59f:1.19f;}
 // Handcrafted headwall, squeezed throat, and fan-shaped runout.
 float needleChannel(float x){
     return 1.70f-.82f*std::exp(-std::pow((x-4.8f)*.30f,2.f))+.36f*std::clamp((x-8.f)*.20f,0.f,1.f);
 }
 float terrain(float x,float z,Course course) {
+    if(course==Course::RiftCrossing){
+        // Twin runnels, a rounded true central rock ridge and a lower convergence fan.
+        const float h=8.9f-.59f*(x+5.45f)+.16f*std::max(x-4.8f,0.f)+.20f*std::max(x-8.6f,0.f);
+        const float span=std::clamp((x-1.25f)*1.1f,0.f,1.f)*std::clamp((8.8f-x)*.9f,0.f,1.f);
+        const float ridge=(.33f-.28f*std::clamp((x-4.6f)*.8f,0.f,1.f))*span*std::exp(-std::pow(z*3.9f,2.f));
+        const float bank=std::max(0.f,std::abs(z)-1.47f);
+        const float crossover=-.16f*z*std::exp(-std::pow((x-6.1f)*.72f,2.f));
+        return h+.07f*z*z+ridge+crossover+1.6f*bank*bank+.035f*std::sin(x*2.8f)*std::cos(z*3.f);
+    }
     if(course==Course::BlackNeedle){
         const float h=8.95f-.70f*(x+5.5f)+.26f*std::max(x+.20f,0.f)+.24f*std::max(x-6.f,0.f)+.10f*std::max(x-11.f,0.f);
         const float center=.12f*std::sin((x+1.f)*.58f);
@@ -37,10 +46,11 @@ float terrain(float x,float z,Course course) {
 }
 namespace {
 Scene makeScene(bool withBoard,Course course,Profile profile) {
-    const bool ridge=course==Course::RidgeChute, whiteout=isWhiteout(course),xl=course==Course::WhiteoutXL,needle=course==Course::BlackNeedle;
+    const bool ridge=course==Course::RidgeChute, whiteout=isWhiteout(course),xl=course==Course::WhiteoutXL,needle=course==Course::BlackNeedle,rift=course==Course::RiftCrossing;
     Scene s;
     s.boxMin={-3.05f,0,-1.50f}; s.boxMax={3.65f,4.5f,1.50f};
     s.substeps=12;s.matCount=ridge?5:4; if(ridge){s.boxMin={-3.72f,0,-1.94f};s.boxMax={6.7f,5.4f,1.94f};}
+    if(rift){s.boxMin={-5.75f,0,-2.36f};s.boxMax={12.8f,11.25f,2.36f};s.matCount=7;}
     if(needle){s.boxMin={-5.75f,0,-2.36f};s.boxMax={15.4f,11.25f,2.36f};s.matCount=6;}
     if(whiteout){s.boxMin={-4.65f,0,-2.25f};s.boxMax={10.3f,8.4f,2.25f};s.matCount=6;}
     auto mat=[&](unsigned i,const char* name,float red,float green,float blue,float friction){
@@ -53,11 +63,15 @@ Scene makeScene(bool withBoard,Course course,Profile profile) {
     mat(gate,"Release gate",.39f,.64f,.73f,.1f);
     mat(board,"Rider",1,.43f,.12f,.4f);
     if(whiteout){mat(4,"Firm ice",.45f,.58f,.67f,.14f);mat(5,"Compact scree",.57f,.44f,.32f,.65f);}
+    if(rift){mat(rock,"Rift schist",.27f,.34f,.39f,.44f);mat(4,"Hard traverse shelf",.47f,.59f,.66f,.14f);mat(5,"Runout scree",.54f,.46f,.39f,.62f);
+        mat(riftLower,"Lower blue powder",.62f,.84f,1,.12f);
+        s.mat[riftLower].model=Model::Standard;s.mat[riftLower].rolling=.01f;}
     if(needle){mat(rock,"Black basalt",.20f,.24f,.29f,.44f);mat(4,"Ice escape shelf",.47f,.59f,.66f,.14f);mat(5,"Runout scree",.54f,.46f,.39f,.62f);}
     if(ridge) mat(4,"Firm shelf",.47f,.53f,.57f,.52f);
-    const float gateX=needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=courseStart(course), sz=needle?.24f:whiteout?.55f:ridge?0.f:.79f;
+    const float gateX=rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=courseStart(course), sz=rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
     auto t=[&](float x,float z){return terrain(x,z,course);};
     s.grips={{{gateX,t(gateX,0),0}},{{sx,t(sx,sz)+.11f,sz}}};
+    if(rift)s.grips.push_back({{4.55f,t(4.55f,.92f),.92f}});
     if(needle)s.grips.push_back({{4.55f,t(4.55f,-.86f),-.86f}});
     if(whiteout)s.grips.push_back({{3.6f,t(3.6f,-.65f),-.65f}});
     if(xl)s.grips.push_back({{7.30f,t(7.30f,.70f),.70f}});
@@ -66,7 +80,40 @@ Scene makeScene(bool withBoard,Course course,Profile profile) {
         s.phase.push_back(makePhase(m,flags,unsigned(s.pos.size())*331u));
     };
     // Dense immovable physical slope. Rounded rows create natural banked edges.
-    if(needle){
+    if(rift){
+        // Upper left and lower right stocks are separately identified solver materials
+        // with identical powder laws. Second gate uses the upper white stock ONLY.
+        for(int ix=0;ix<264;++ix)for(int iz=-30;iz<=30;++iz){
+            float x=-5.53f+ix*pitch,z=iz*pitch;
+            add(x,t(x,z),z,z>1.25f?4:(x>8.f&&z<-.9f?5:rock),kFlagPinned);
+        }
+        for(int iz=-30;iz<=30;++iz)for(int iy=1;iy<=13;++iy){
+            float z=iz*pitch;add(-5.53f,t(-5.53f,z)+iy*pitch,z,rock,kFlagPinned);
+        }
+        for(int ix=0;ix<264;++ix)for(int side:{-1,1})for(int iy=1;iy<=5;++iy){
+            float x=-5.53f+ix*pitch,z=side*30*pitch;add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
+        }
+        for(int ix=0;ix<32;++ix)for(int iz=-23;iz<=-1;++iz)for(int iy=1;iy<=12;++iy){
+            float x=-5.38f+ix*pitch,z=iz*pitch;add(x,t(x,z)+iy*pitch+.018f,z,snow);
+        }
+        for(int iz=-30;iz<=30;++iz)for(int iy=1;iy<=24;++iy){
+            float z=iz*pitch;add(gateX,t(gateX,z)+iy*pitch,z,gate,heldBy(0));
+        }
+        // Lower right pocket. A true central ridge separates the incoming and receiving lines;
+        // the outer high shelf remains a dry alternative to crossing toward the blue surge.
+        for(int ix=0;ix<26;++ix)for(int iz=5;iz<=24;++iz)for(int iy=1;iy<=11;++iy){
+            float x=2.60f+ix*pitch,z=iz*pitch;add(x,t(x,z)+iy*pitch+.018f,z,riftLower);
+        }
+        for(int ix=0;ix<28;++ix)for(int iy=1;iy<=12;++iy){
+            float x=2.50f+ix*pitch;for(float z:{.25f,1.79f})add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
+        }
+        for(int iz=4;iz<=26;++iz)for(int iy=1;iy<=12;++iy){
+            float z=iz*pitch;add(2.50f,t(2.50f,z)+iy*pitch,z,rock,kFlagPinned);
+        }
+        for(int iz=4;iz<=26;++iz)for(int iy=1;iy<=17;++iy){
+            float z=iz*pitch;add(4.55f,t(4.55f,z)+iy*pitch,z,gate,heldBy(2));
+        }
+    }else if(needle){
         // Grain bed and retaining banks are native contacts, not a heightfield-only backdrop.
         for(int ix=0;ix<300;++ix)for(int iz=-30;iz<=30;++iz){
             float x=-5.53f+ix*pitch,z=iz*pitch;
@@ -185,7 +232,7 @@ Scene makeScene(bool withBoard,Course course,Profile profile) {
             if(twin&&std::abs(iz)!=2)continue;
             const bool tip=(skim&&std::abs(ix)==3)||(twin&&std::abs(ix)==4)||(sled&&std::abs(ix)==3);
             const float railRise=sled&&std::abs(iz)==4?.025f:0.f;
-            add(p.x+ix*pitch,p.y-(needle?.70f:whiteout?.43f:ridge?.31f:.34f)*ix*pitch+(tip?.04f:0.f)+railRise,p.z+iz*pitch,board,heldBy(1));
+            add(p.x+ix*pitch,p.y-(rift?.59f:needle?.70f:whiteout?.43f:ridge?.31f:.34f)*ix*pitch+(tip?.04f:0.f)+railRise,p.z+iz*pitch,board,heldBy(1));
         }
     }
     return s;
@@ -208,7 +255,7 @@ void Ride::reset(){
     sim_.reset(); f_={};carve_={};f_.board=scene_.grips[1].center;
     sim_.snapshot(particles_,true);
     startMean_=0;unsigned n=0;
-    for(auto& p:particles_)if(p.material==snow){startMean_+=p.position.x;++n;}
+    for(auto& p:particles_)if(powderMaterial(p.material)){startMean_+=p.position.x;++n;}
     startMean_/=std::max(1u,n);sample();
 }
 void Ride::drop(){if(f_.result==Result::Ready)f_.result=Result::Riding;}
@@ -216,11 +263,12 @@ void Ride::sample(){
     f_.snowCount=f_.snowPast=f_.movingPowder=f_.triggerStock=0;float total=0,vx=0,vz=0;unsigned near=0;
     f_.sampledTotal=unsigned(particles_.size());f_.authoredPinned=authoredPinned_;f_.authoredFree=unsigned(scene_.pos.size())-authoredPinned_;
     std::vector<float> supports;
-    f_.leftSupport=f_.rightSupport=0;f_.supportGrip=1.f;
+    f_.leftSupport=f_.rightSupport=0;f_.upperMovingSupport=f_.lowerMovingSupport=0;f_.supportGrip=1.f;
     const bool broad=broadFootprint(profile_);
     const float ground=terrain(f_.board.x,f_.board.z,course_);
-    for(const auto& p:particles_)if(p.material==snow) {
-        ++f_.snowCount;f_.movingPowder+=p.velocity.x*p.velocity.x+p.velocity.y*p.velocity.y+p.velocity.z*p.velocity.z>.25f;total+=p.position.x;f_.snowPast+=p.position.x>(course_==Course::BlackNeedle?-2.85f:isWhiteout(course_)?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
+    for(const auto& p:particles_)if(powderMaterial(p.material)) {
+        ++f_.snowCount;f_.movingPowder+=p.velocity.x*p.velocity.x+p.velocity.y*p.velocity.y+p.velocity.z*p.velocity.z>.25f;total+=p.position.x;f_.snowPast+=p.position.x>(course_==Course::RiftCrossing?-2.85f:course_==Course::BlackNeedle?-2.85f:isWhiteout(course_)?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
+        if(course_==Course::RiftCrossing && p.material==snow && p.position.x>1.45f && p.position.x<2.15f && p.velocity.x>.5f) ++f_.triggerStock;
         if(course_==Course::BlackNeedle && p.position.x>1.70f && p.position.x<2.35f && p.velocity.x>.5f) ++f_.triggerStock;
         if(course_==Course::WhiteoutXL && p.position.x>4.05f && p.position.x<4.75f && p.velocity.x>.5f) ++f_.triggerStock;
         const float dx=p.position.x-f_.board.x,dz=p.position.z-f_.board.z;
@@ -229,17 +277,23 @@ void Ride::sample(){
            std::abs(p.position.y-f_.board.y)<.29f) {
             ++near;vx+=p.velocity.x;vz+=p.velocity.z;
         }
+        auto supportObserved=[&](float height){
+            supports.push_back(height);
+            if(course_==Course::RiftCrossing && p.velocity.x>.5f){
+                if(p.material==snow)++f_.upperMovingSupport;else ++f_.lowerMovingSupport;
+            }
+        };
         if(broad){
             if(wing){
                 const float base=terrain(p.position.x,p.position.z,course_);
                 if(p.position.y>=base-.035f&&p.position.y<=f_.board.y+.13f){
-                    supports.push_back(p.position.y+p.radius-base);
+                    supportObserved(p.position.y+p.radius-base);
                     if(wing<0)++f_.leftSupport;else ++f_.rightSupport;
                 }
             }
         }else if(std::abs(p.position.x-f_.board.x)<.22f && std::abs(p.position.z-f_.board.z)<.15f &&
            p.position.y>=ground-.035f && p.position.y<=f_.board.y+.13f)
-            supports.push_back(p.position.y+p.radius-ground);
+            supportObserved(p.position.y+p.radius-ground);
     }
     f_.snowTravel=total/std::max(1u,f_.snowCount)-startMean_;
     f_.localSnow=float(near);
@@ -262,8 +316,8 @@ void Ride::advance(Input input){
     if(f_.result==Result::Riding){
         ++f_.ticks;const float dt=1.f/60;
         input.steer=std::clamp(input.steer,-1.f,1.f);
-        const bool whiteout=isWhiteout(course_),needle=course_==Course::BlackNeedle,skim=profile_==Profile::Skimmer;
-        const bool scree=(whiteout&&f_.board.z<-.98f)||(needle&&f_.board.x>8.f&&f_.board.z<-.7f), ice=(whiteout&&f_.board.z>.60f)||(needle&&f_.board.z>.67f);
+        const bool whiteout=isWhiteout(course_),needle=course_==Course::BlackNeedle,rift=course_==Course::RiftCrossing,skim=profile_==Profile::Skimmer;
+        const bool scree=(whiteout&&f_.board.z<-.98f)||(needle&&f_.board.x>8.f&&f_.board.z<-.7f)||(rift&&f_.board.x>8.f&&f_.board.z<-.9f), ice=(whiteout&&f_.board.z>.60f)||(needle&&f_.board.z>.67f)||(rift&&f_.board.z>1.47f);
         const float powder=feedback_?std::min(f_.localSnow/80.f,1.f):0.f;
         f_.edge=f_.airborne?.15f:(ice?.68f:scree?1.05f:1.f)-.42f*powder;
         const float flowBoost=feedback_&&!f_.airborne?std::clamp(f_.flow-f_.speed,-1.5f,2.5f)*powder*.65f:0.f;
@@ -299,7 +353,7 @@ void Ride::advance(Input input){
             // Require a coherent local bed, use robust height and mean vertical motion of its top half.
             const float ground=terrain(f_.board.x,f_.board.z,course_);
             std::vector<std::pair<float,float>> bed;
-            if(feedback_)for(const auto& grain:particles_)if(grain.material==snow){
+            if(feedback_)for(const auto& grain:particles_)if(powderMaterial(grain.material)){
                 const bool broad=broadFootprint(profile_);
                 const float dx=grain.position.x-f_.board.x,dz=grain.position.z-f_.board.z;
                 const bool under=broad?std::abs(dx)<.49f&&std::abs(dz)<.49f&&footprintWing(profile_,dx,dz,f_.heading)!=0:
@@ -338,9 +392,9 @@ void Ride::advance(Input input){
             if(f_.vertical<=0&&f_.board.y<=rest){f_.airborne=false;f_.vertical=0;f_.board.y=rest;++f_.landings;}
         }else{f_.vertical=0; f_.board.y+=std::clamp(rest-f_.board.y,-.04f,.04f);}
         f_.score+=profile_==Profile::Reference?dt*f_.speed*(1.f+.5f*std::abs(input.steer)):dt*f_.planarSpeed;
-        p.grips[0].center.y+=std::min(needle?2.00f:1.25f,f_.ticks*.035f);
+        p.grips[0].center.y+=std::min((needle||rift)?2.00f:1.25f,f_.ticks*.035f);
         p.grips[1].center=f_.board;
-        if(needle){
+        if(needle||rift){
             // Measured material, not board position, time, or a pre-scripted outcome.
             if(!f_.secondRelease&&f_.triggerStock>=40)f_.secondRelease=f_.ticks;
             if(f_.secondRelease)p.grips[2].center.y+=std::min(1.65f,(f_.ticks-f_.secondRelease)*.04f);
