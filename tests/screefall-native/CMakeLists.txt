@@ -71,3 +71,8 @@ if(WIN32)
 add_test(NAME native-reservoir-view COMMAND screefall-play --reservoir-witness "${CMAKE_CURRENT_BINARY_DIR}/reservoir-view-witness")
 set_tests_properties(native-reservoir-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-split-sill-view COMMAND screefall-play --split-sill-witness "${CMAKE_CURRENT_BINARY_DIR}/split-sill-view-witness")
+set_tests_properties(native-split-sill-view PROPERTIES LABELS GPU)
+endif()
