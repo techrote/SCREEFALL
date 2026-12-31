@@ -123,3 +123,10 @@ Native shared-handler GDI witness uses the same open-loop control times on Ridge
 Select **6/F6**. Use Flow Carve, brake into the white moving stock, then turn toward the blue line after passing the right-hand reservoir gate; hop only when enough sideways momentum is present to cross the ridge. The alternate left line requires no hop. The white and blue support readouts count actual moving grains under the board's sampled footprint, not decorative markers; the carrier is bounded sampled flow, not a solved contact force. The HUD differentiates the armed sensor from the opened lower gate. Reset restores both stocks and closes both gates.
 
 `ctest --test-dir build-screefall -R '^native-rift-view$' --output-on-failure` exercises actual CUDA, normal shared ride controls, and offscreen GDI captures of ready, airborne, lower-only moving support, and finish. The matching no-drop, alternate left and feedback-disabled arms test distinct behavior. No physical foreground input or native Vulkan claim.
+
+
+## Crown Basin — convergence and delayed intercept
+
+Select **7/F7**. **L** in Ready switches between the upper launch and the spatially separate lower shoulder starting point; no change while riding. **R** restores the selected physical start. Steer into the shared central trough; slow if you miss the current, and re-enter as the advancing material reaches you. HUD counts real moving white, blue and ochre higher-friction grit supports, independent of the renderer.
+
+`ctest --test-dir build-screefall -R '^native-crown-view$' --output-on-failure` runs the exact native shared action and offscreen GDI witness with no-drop, upper direct, lower shoulder and feedback-disabled controls. It requires all material identities conserved, both moving fronts converging and reaching the runout, recorded mixed support, actual dry-to-carried recovery and a completed ride. No hardware input, public binary release or measured display FPS.

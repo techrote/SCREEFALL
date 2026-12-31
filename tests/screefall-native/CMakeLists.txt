@@ -46,3 +46,8 @@ if(WIN32)
 add_test(NAME native-rift-view COMMAND screefall-play --rift-witness "${CMAKE_CURRENT_BINARY_DIR}/rift-view-witness")
 set_tests_properties(native-rift-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-crown-view COMMAND screefall-play --crown-witness "${CMAKE_CURRENT_BINARY_DIR}/crown-view-witness")
+set_tests_properties(native-crown-view PROPERTIES LABELS GPU)
+endif()

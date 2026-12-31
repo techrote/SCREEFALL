@@ -2,7 +2,7 @@
 #include "sim.h"
 #include "screefall_motion.h"
 namespace screefall {
-enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing };
+enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin };
 enum class Result { Ready, Riding, Finished, Wipeout };
 struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; };
 struct Frame {
@@ -19,10 +19,10 @@ struct Frame {
     unsigned solverAwake=0, solverSubsteps=0;
     float stepCallMs=0, snapshotMs=0, sampleMs=0, solverGpuMs=0;
     bool solverStatsAvailable=false;
-    unsigned upperMovingSupport=0, lowerMovingSupport=0;
+    unsigned upperMovingSupport=0, lowerMovingSupport=0, gritMovingSupport=0;
     unsigned ticks=0, snowPast=0, snowCount=0, secondRelease=0, thirdRelease=0, triggerStock=0;
 };
-inline bool powderMaterial(unsigned m) { return m==0||m==6; }
+inline bool powderMaterial(unsigned m) { return m==0||m==6||m==7; }
 float terrain(float x,float z,Course course=Course::SlateBowl);
 float courseStart(Course course); float courseFinish(Course course); float courseWidth(Course course);
 float needleChannel(float x);
@@ -35,12 +35,13 @@ class Ride {
     Sim sim_;
     Frame f_;
     std::vector<ParticleSample> particles_;
-    float startMean_=0; bool feedback_=true, withBoard_=true;
+    float startMean_=0; bool feedback_=true, withBoard_=true, shoulderStart_=false;
     void sample();
 public:
-    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference);
+    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference,bool shoulderStart=false);
     Course course() const {return course_;}
     Profile profile() const {return profile_;}
+    bool shoulderStart() const {return shoulderStart_;}
     void selectProfile(Profile profile);
     void reset();
     void drop();
