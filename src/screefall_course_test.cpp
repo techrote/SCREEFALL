@@ -1,0 +1,105 @@
+#include "screefall.h"
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+#include <tuple>
+#include <set>
+using namespace screefall;
+struct Bounds {
+    unsigned cells=0;
+    float xMin=100, xMax=-100;
+};
+static std::array<Bounds,2> stockBounds(const Scene& sc){
+    std::array<Bounds,2> b{};
+    for(size_t i=0;i<sc.pos.size();++i)if(powderMaterial(sc.phase[i]&255u)){
+        const auto& p=sc.pos[i];auto& q=b[p.z<0?0:1];
+        ++q.cells;q.xMin=std::min(q.xMin,p.x);q.xMax=std::max(q.xMax,p.x);
+    }
+    return b;
+}
+static bool sameGeometry(const Scene& a,const Scene& b){
+    if(a.pos.size()!=b.pos.size()||a.phase!=b.phase)return false;
+    for(size_t i=0;i<a.pos.size();++i){
+        auto p=a.pos[i],q=b.pos[i];if(p.x!=q.x||p.y!=q.y||p.z!=q.z||p.w!=q.w)return false;
+    }
+    return true;
+}
+static std::string encode(const CourseDraft& d){std::ostringstream os;return writeCourse(os,d)?os.str():std::string{};}
+static bool decode(std::string s,CourseDraft& d){std::istringstream in(s);return readCourse(in,d);}
+int main(){
+    unsigned tests=0,bad=0;
+    auto expect=[&](bool yes,const char* label){++tests;if(!yes){++bad;std::printf("FAIL: %s\n",label);}};
+    // Compare actual production iterator with prior loop, including order and
+    // grit identities; source epoch phase IDs depend on the order.
+    CourseDraft disabled;disabled.westPad={4,6};disabled.eastPad={9,3};
+    std::vector<CrownStockCell> got,want;
+    forEachCrownStockCell(13,13,disabled,[&](auto c){got.push_back(c);});
+    for(int ix=0;ix<32;++ix)for(int iz=4;iz<=22;++iz)for(int side:{-1,1})for(unsigned iy=1;iy<=13;++iy)
+        want.push_back({-5.38f+ix*.069f,side*iz*.069f,iy,side<0,iy<=3&&(ix+iz)%3==0});
+    bool exact=got.size()==want.size();for(size_t i=0;exact&&i<got.size();++i){
+        auto a=got[i],b=want[i];exact=a.x==b.x&&a.z==b.z&&a.row==b.row&&a.west==b.west&&a.grit==b.grit;
+    }
+    expect(exact&&got.size()==15808,"disabled draft canonical emitter exact order and coordinates");
+    auto base=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{13,13},{});
+    auto baseBound=stockBounds(base);
+    expect(baseBound[0].cells==7904&&baseBound[1].cells==7904,"canonical actual scene unchanged stock census");
+    CourseDraft v1,v2;
+    expect(decode("SCREEFALL-COURSE 1\n5 0 0\n-3.1 -2.75 -.27\n8 .8 0\n13 13\n",v1),"legacy format 1 accepted");
+    expect(decode("SCREEFALL-COURSE 2\n5 0 0\n-3.1 -2.75 -.27\n8 .8 0\n13 13\n10 .75 0\n11 -.85 0\n",v2),"legacy format 2 accepted");
+    expect(!v1.alternateEnabled&&!v2.alternateSelected&&v1.westPad.columns==32&&v2.eastPad.columns==32,"legacy extra fields inert");
+    expect(sameGeometry(base,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{13,13},v1))&&
+           sameGeometry(base,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{13,13},v2)),"legacy default actual scene matches canonical positions and phase IDs");
+    CourseDraft d=v2;d.west=8;d.east=13;d.westPad={0,10};d.eastPad={20,12};d.alternateEnabled=true;
+    d.alternateX=1.05f;d.alternateZ=-1.77f;
+    auto main=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{d.west,d.east},d);
+    auto b=stockBounds(main);
+    std::printf("AUTHORED west %u [%f,%f] east %u [%f,%f]\n",b[0].cells,b[0].xMin,b[0].xMax,b[1].cells,b[1].xMin,b[1].xMax);
+    expect(b[0].cells==10*19*8&&b[1].cells==12*19*13,"distinct stock counts from actual scene");
+    expect(b[0].xMax<b[1].xMin&&b[1].xMin-b[0].xMax>.7f&&b[1].xMax+.07f<d.gateX,"separate physical footprints within stock pad and clear of shared sill");
+    expect(main.grips[0].center.x==d.gateX&&main.grips[1].center.x==d.startX,"primary launch and physical sill");
+    unsigned mobile=0,grit=0;std::set<std::tuple<float,float,float>> occupied;
+    for(size_t i=0;i<main.pos.size();++i)if(powderMaterial(main.phase[i]&255u)){
+        auto p=main.pos[i];occupied.insert({p.x,p.y,p.z});mobile+=!(main.phase[i]&kFlagPinned);grit+=(main.phase[i]&255u)==7;
+    }
+    expect(occupied.size()==b[0].cells+b[1].cells&&mobile==occupied.size()&&grit>0,"stock is finite, unique free native grains with real grit phase");
+    CourseDraft other=d;expect(other.toggleLaunch(),"alternate L action selects second authored start");
+    auto alt=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{other.west,other.east},other);
+    auto q=stockBounds(alt);
+    expect(alt.grips[1].center.x==d.alternateX&&alt.grips[1].center.z==d.alternateZ&&alt.grips[0].center.x==d.gateX,"alternate actual start, not a route teleport");
+    bool stockSame=main.phase==alt.phase;
+    for(size_t i=0;stockSame&&i<main.pos.size();++i)if((main.phase[i]&255u)!=3){auto a=main.pos[i],c=alt.pos[i];stockSame=a.x==c.x&&a.y==c.y&&a.z==c.z&&a.w==c.w;}
+    expect(stockSame&&q[0].cells==b[0].cells&&q[1].cells==b[1].cells,"switch launch preserves non-rider particles and exact phase identities");
+    auto data=encode(other);CourseDraft reloaded;
+    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 3 complete canonical round trip");
+    expect(sameGeometry(alt,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{reloaded.west,reloaded.east},reloaded)),"saved active launch reconstructs exact actual scene");
+    expect(other.toggleLaunch()&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{other.west,other.east},other)),"return to primary restores exact authored scene");
+    auto reject=[&](CourseDraft invalid,const char* label){expect(!invalid.valid()&&encode(invalid).empty(),label);};
+    auto invalid=d;invalid.westPad={31,2};reject(invalid,"out-of-pad reservoir rejected");
+    invalid=d;invalid.eastPad={32,0};reject(invalid,"empty/out-of-range footprint rejected (zero depth is separate)");
+    invalid=d;invalid.eastPad.first=std::numeric_limits<unsigned>::max();reject(invalid,"unsigned overflow refused");
+    invalid=d;invalid.alternateSelected=true;invalid.alternateEnabled=false;reject(invalid,"disabled alternate cannot be selected");
+    invalid=d;invalid.alternateX=-3.15f;reject(invalid,"unsafe alternate before sill rejected");
+    invalid=d;invalid.alternateZ=2.f;reject(invalid,"alternate outside clear lane rejected");
+    invalid=d;invalid.alternateX=std::numeric_limits<float>::quiet_NaN();reject(invalid,"nonfinite alternate rejected");
+    expect(!decode(data+"junk",reloaded)&&encode(reloaded)==data,"trailing malformed file no mutation");
+    auto corrupt=data;auto pos=corrupt.rfind("1 1\n");if(pos!=std::string::npos)corrupt.replace(pos,3,"2 1");
+    expect(pos!=std::string::npos&&!decode(corrupt,reloaded)&&encode(reloaded)==data,"non-boolean persisted state rejected without mutation");
+    CourseDraft edit=v2;expect(editCourseField(edit,17,-1)&&editCourseField(edit,18,1)&&edit.westPad.first==1&&edit.westPad.columns==31&&edit.eastPad.columns==32,"ordinary editor action shrinks then shifts only west reservoir");
+    expect(editCourseField(edit,18,1)&&edit.westPad.first==1,"offset stops at bounded pad edge");
+    expect(editCourseField(edit,21,1)&&edit.toggleLaunch()&&editCourseField(edit,22,-1)&&edit.alternateSelected&&edit.launchX()<1.05f,"ordinary editor alternate is independently adjustable");
+    expect(editCourseField(edit,21,-1)&&!edit.alternateSelected&&!edit.toggleLaunch(),"disabling alternate returns primary without erasing coordinates");
+    const auto before=encode(edit);
+    expect(!editCourseField(edit,crownEditFields,1)&&!editCourseField(edit,17,0)&&encode(edit)==before,"invalid editor input no mutation");
+    // Real file persistence in private temporary directory; no existing user files.
+    auto dir=std::filesystem::temp_directory_path()/("screefall-course-contract-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::error_code ec;if(!std::filesystem::create_directory(dir,ec))return 2;
+    auto path=dir/"case.course";
+    expect(saveCourseFile(path,v1)&&saveCourseFile(path,reloaded),"save and replace real fixture file");
+    CourseDraft actual;{std::ifstream in(path);expect(readCourse(in,actual)&&encode(actual)==data,"real reopened bytes match");}
+    expect(!saveCourseFile(path,invalid),"invalid save refused before replacing previous valid file");
+    {std::ifstream in(path);expect(readCourse(in,actual)&&encode(actual)==data,"prior file survives refused save");}
+    std::filesystem::remove(path,ec);std::filesystem::remove(dir,ec);
+    std::printf("course authoring: %u checks, %u failures\n",tests,bad);return bad?1:0;
+}

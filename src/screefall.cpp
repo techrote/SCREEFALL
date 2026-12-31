@@ -54,7 +54,6 @@ float terrain(float x,float z,Course course) {
     if(course==Course::RidgeChute){const float bank=std::clamp((z-.15f)*2.3f,0.f,1.f); return 2.72f-.31f*x+.095f*z*z+bank*.27f+.08f*std::sin(x*1.9f)*std::cos(z*2.8f)+.10f*std::exp(-std::pow((x-1.6f)*1.7f,2.f))*(1.f-bank);}
     return 1.69f-.34f*x+.20f*z*z+.065f*std::sin(x*3.f)*std::cos(z*4.f);
 }
-namespace {
 Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,CrownStock stock, const CourseDraft& draft) {
     const bool ridge=course==Course::RidgeChute, whiteout=isWhiteout(course),xl=course==Course::WhiteoutXL,needle=course==Course::BlackNeedle,rift=course==Course::RiftCrossing,crown=course==Course::CrownBasin;
     Scene s;
@@ -84,7 +83,7 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         s.mat[riftLower].model=Model::Standard;s.mat[riftLower].rolling=.01f;}
     if(needle){mat(rock,"Black basalt",.20f,.24f,.29f,.44f);mat(4,"Ice escape shelf",.47f,.59f,.66f,.14f);mat(5,"Runout scree",.54f,.46f,.39f,.62f);}
     if(ridge) mat(4,"Firm shelf",.47f,.53f,.57f,.52f);
-    const float gateX=draft.enabled?draft.gateX:crown?-3.1f:rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=draft.enabled?draft.startX:(crown&&shoulderStart)?1.05f:courseStart(course), sz=draft.enabled?draft.startZ:crown?(shoulderStart?-1.77f:-.27f):rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
+    const float gateX=draft.enabled?draft.gateX:crown?-3.1f:rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=draft.enabled?draft.launchX():(crown&&shoulderStart)?1.05f:courseStart(course), sz=draft.enabled?draft.launchZ():crown?(shoulderStart?-1.77f:-.27f):rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
     auto t=[&](float x,float z){return terrain(x,z,course)+draft.offset(x,z);};
     s.grips={{{gateX,t(gateX,0),0}},{{sx,t(sx,sz)+.11f,sz}}};
     if(rift)s.grips.push_back({{4.55f,t(4.55f,.92f),.92f}});
@@ -109,11 +108,10 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         for(int ix=0;ix<306;++ix)for(int side:{-1,1})for(int iy=1;iy<=5;++iy){
             float x=-5.53f+ix*pitch,z=side*30*pitch;add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
         }
-        for(int ix=0;ix<32;++ix)for(int iz=4;iz<=22;++iz)for(int side:{-1,1})for(unsigned iy=1;iy<=(side<0?stock.west:stock.east);++iy){
-            float x=-5.38f+ix*pitch,z=side*iz*pitch;
-            unsigned m=(iy<=3&&(ix+iz)%3==0)?crownGrit:(side<0?snow:riftLower);
-            add(x,t(x,z)+iy*pitch+.018f,z,m);
-        }
+        forEachCrownStockCell(stock.west,stock.east,draft,[&](CrownStockCell cell){
+            unsigned m=cell.grit?crownGrit:(cell.west?snow:riftLower);
+            add(cell.x,t(cell.x,cell.z)+cell.row*pitch+.018f,cell.z,m);
+        });
         for(int iz=-30;iz<=30;++iz)for(int iy=1;iy<=24;++iy){
             float z=iz*pitch;add(gateX,t(gateX,z)+iy*pitch,z,gate,heldBy(0));
         }
@@ -278,7 +276,6 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         }
     }
     return s;
-}
 }
 Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile,bool shoulderStart,CrownStock stock,CourseDraft draft):course_(course),profile_(profile),stock_{std::min(18u,stock.west),std::min(18u,stock.east)},draft_(draft.enabled&&draft.valid()&&course==Course::CrownBasin?draft:CourseDraft{}),scene_(makeScene(withBoard,course,profile,shoulderStart,draft_.enabled?CrownStock{draft_.west,draft_.east}:stock_,draft_)),feedback_(feedback),withBoard_(withBoard),shoulderStart_(shoulderStart) {
     if(draft_.enabled)stock_={draft_.west,draft_.east};

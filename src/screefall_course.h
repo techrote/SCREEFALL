@@ -6,9 +6,25 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <string>
+#include <initializer_list>
 namespace screefall {
 // Crown-template authoring parameters: all distances in metres, depths in grains.
 // A disabled draft never changes canonical built-ins.
+// Each side's reservoir occupies a bounded subset of the original stock pad.
+// Separate longitudinal placements permit a staggered arrival without scripted
+// flow or overlapping stock. The physical gate remains the original shared sill.
+inline constexpr unsigned crownStockColumns=32;
+inline constexpr float crownStockPitch=.069f;
+inline constexpr unsigned crownEditFields=24;
+struct CrownReservoir {
+    unsigned first=0,columns=crownStockColumns;
+    bool valid() const {
+        // Subtraction only after checking first, avoiding unsigned wrap.
+        return first<crownStockColumns&&columns>0&&columns<=crownStockColumns-first;
+    }
+    bool contains(unsigned x) const {return x>=first&&x-first<columns;}
+};
 struct CourseDraft {
     bool enabled=false;
     float hillX=5.f,hillZ=0.f,hillHeight=0.f;
@@ -17,11 +33,26 @@ struct CourseDraft {
     unsigned hazardRows=0,west=13,east=13;
     float hill2X=10.f,hill2Z=.75f,hill2Height=0.f;
     float hazard2X=11.f,hazard2Z=-.85f; unsigned hazard2Rows=0;
+    CrownReservoir westPad{},eastPad{};
+    float alternateX=1.05f,alternateZ=-1.77f;
+    bool alternateEnabled=false,alternateSelected=false;
+    float launchX() const {return alternateSelected?alternateX:startX;}
+    float launchZ() const {return alternateSelected?alternateZ:startZ;}
+    bool launchValid(float x,float z) const {
+        return std::isfinite(x)&&x>=-2.82f&&x<=1.2f&&x>=gateX+.32f
+            &&std::isfinite(z)&&z>=-1.77f&&z<=1.77f;
+    }
+    bool toggleLaunch() {
+        if(!enabled||!alternateEnabled||!valid())return false;
+        alternateSelected=!alternateSelected;return true;
+    }
     bool valid() const {
         auto in=[](float v,float lo,float hi){return std::isfinite(v)&&v>=lo&&v<=hi;};
         return in(hillX,1,12)&&in(hillZ,-1,1)&&in(hillHeight,-.25f,.45f)
-            &&in(gateX,-3.16f,-2.95f)&&in(startX,-2.82f,1.2f)&&startX>=gateX+.32f
-            &&in(startZ,-1.77f,1.77f)&&in(hazardX,3,12)&&in(hazardZ,-1.50f,1.50f)
+            &&in(gateX,-3.16f,-2.95f)&&launchValid(startX,startZ)
+            &&launchValid(alternateX,alternateZ)&&(!alternateSelected||alternateEnabled)
+            &&westPad.valid()&&eastPad.valid()
+            &&in(hazardX,3,12)&&in(hazardZ,-1.50f,1.50f)
             &&hazardRows<=5&&west<=18&&east<=18
             &&in(hill2X,1,12)&&in(hill2Z,-1,1)&&in(hill2Height,-.25f,.45f)
             &&in(hazard2X,3,12)&&in(hazard2Z,-1.50f,1.50f)&&hazard2Rows<=5
@@ -34,28 +65,89 @@ struct CourseDraft {
         return hillHeight*std::exp(-(dx*dx+dz*dz))+hill2Height*std::exp(-(dx2*dx2+dz2*dz2));
     }
 };
+// This is the actual native particle emitter's layout, not a second renderer
+// approximation. Preserve canonical loop order and phase-ID sequence exactly.
+struct CrownStockCell {float x,z; unsigned row; bool west,grit;};
+template<class Emit>
+inline void forEachCrownStockCell(unsigned west,unsigned east,const CourseDraft& d,Emit&& emit) {
+    const CrownReservoir wp=d.enabled?d.westPad:CrownReservoir{};
+    const CrownReservoir ep=d.enabled?d.eastPad:CrownReservoir{};
+    for(unsigned ix=0;ix<crownStockColumns;++ix)for(int iz=4;iz<=22;++iz)for(int side:{-1,1}) {
+        const auto pad=side<0?wp:ep;
+        if(!pad.contains(ix))continue;
+        for(unsigned iy=1;iy<=(side<0?west:east);++iy)
+            emit(CrownStockCell{-5.38f+ix*crownStockPitch,side*iz*crownStockPitch,iy,
+                side<0,iy<=3&&(ix+iz)%3==0});
+    }
+}
+inline bool editCourseField(CourseDraft& result,unsigned field,int direction) {
+    if(!result.enabled||!result.valid()||(direction!=1&&direction!=-1))return false;
+    CourseDraft d=result;
+    auto rows=[&](unsigned& v,unsigned maximum){v=unsigned(std::clamp(int(v)+direction,0,int(maximum)));};
+    auto padFirst=[&](CrownReservoir& a){a.first=unsigned(std::clamp(int(a.first)+direction,0,int(crownStockColumns-a.columns)));};
+    auto padColumns=[&](CrownReservoir& a){a.columns=unsigned(std::clamp(int(a.columns)+direction,1,int(crownStockColumns-a.first)));};
+    switch(field) {
+    case 0:d.hillX+=direction*.5f;break;case 1:d.hillZ+=direction*.1f;break;
+    case 2:d.hillHeight+=direction*.05f;break;case 3:d.gateX+=direction*.02f;break;
+    case 4:d.startX+=direction*.10f;break;case 5:d.startZ+=direction*.10f;break;
+    case 6:d.hazardX+=direction*.5f;break;case 7:d.hazardZ+=direction*.10f;break;
+    case 8:rows(d.hazardRows,5);break;case 9:rows(d.west,18);break;case 10:rows(d.east,18);break;
+    case 11:d.hill2X+=direction*.5f;break;case 12:d.hill2Z+=direction*.1f;break;
+    case 13:d.hill2Height+=direction*.05f;break;case 14:d.hazard2X+=direction*.5f;break;
+    case 15:d.hazard2Z+=direction*.10f;break;case 16:rows(d.hazard2Rows,5);break;
+    case 17:padColumns(d.westPad);break;case 18:padFirst(d.westPad);break;
+    case 19:padColumns(d.eastPad);break;case 20:padFirst(d.eastPad);break;
+    case 21:d.alternateEnabled=direction>0;if(!d.alternateEnabled)d.alternateSelected=false;break;
+    case 22:d.alternateX+=direction*.10f;break;case 23:d.alternateZ+=direction*.10f;break;
+    default:return false;
+    }
+    if(!d.valid())return false;
+    result=d;return true;
+}
 inline bool writeCourse(std::ostream& out,const CourseDraft& d) {
     if(!d.enabled||!d.valid())return false;
     out.imbue(std::locale::classic());
-    out<<"SCREEFALL-COURSE 2\n"<<std::setprecision(std::numeric_limits<float>::max_digits10)
+    out<<"SCREEFALL-COURSE 3\n"<<std::setprecision(std::numeric_limits<float>::max_digits10)
        <<d.hillX<<' '<<d.hillZ<<' '<<d.hillHeight<<'\n'
        <<d.gateX<<' '<<d.startX<<' '<<d.startZ<<'\n'
        <<d.hazardX<<' '<<d.hazardZ<<' '<<d.hazardRows<<'\n'
        <<d.west<<' '<<d.east<<'\n'
        <<d.hill2X<<' '<<d.hill2Z<<' '<<d.hill2Height<<'\n'
-       <<d.hazard2X<<' '<<d.hazard2Z<<' '<<d.hazard2Rows<<'\n';
+       <<d.hazard2X<<' '<<d.hazard2Z<<' '<<d.hazard2Rows<<'\n'
+       <<d.westPad.first<<' '<<d.westPad.columns<<' '<<d.eastPad.first<<' '<<d.eastPad.columns<<'\n'
+       <<d.alternateX<<' '<<d.alternateZ<<' '<<unsigned(d.alternateEnabled)<<' '<<unsigned(d.alternateSelected)<<'\n';
     return bool(out);
 }
 inline bool readCourse(std::istream& in,CourseDraft& result) {
     in.imbue(std::locale::classic());std::string magic,tail;unsigned version;
     CourseDraft d;d.enabled=true;
-    if(!(in>>magic>>version)||magic!="SCREEFALL-COURSE"||(version!=1&&version!=2)||
+    if(!(in>>magic>>version)||magic!="SCREEFALL-COURSE"||(version!=1&&version!=2&&version!=3)||
        !(in>>d.hillX>>d.hillZ>>d.hillHeight>>d.gateX>>d.startX>>d.startZ
         >>d.hazardX>>d.hazardZ>>d.hazardRows>>d.west>>d.east))return false;
-    if(version==2&&!(in>>d.hill2X>>d.hill2Z>>d.hill2Height>>d.hazard2X>>d.hazard2Z>>d.hazard2Rows))return false;
+    if(version>=2&&!(in>>d.hill2X>>d.hill2Z>>d.hill2Height>>d.hazard2X>>d.hazard2Z>>d.hazard2Rows))return false;
+    if(version==3) {
+        unsigned enabled,selected;
+        if(!(in>>d.westPad.first>>d.westPad.columns>>d.eastPad.first>>d.eastPad.columns
+             >>d.alternateX>>d.alternateZ>>enabled>>selected)||enabled>1||selected>1)return false;
+        d.alternateEnabled=enabled!=0;d.alternateSelected=selected!=0;
+    }
     if(!d.valid())return false;
     if(in>>tail)return false;
     if(!in.eof())return false;
     result=d;return true;
+}
+// Write the new file beside the old one and replace only after a successful
+// complete write. Failed validation/write/rename leaves the old course intact.
+inline bool saveCourseFile(const std::filesystem::path& file,const CourseDraft& d) {
+    if(!d.enabled||!d.valid())return false;
+    std::filesystem::path stage=file;stage+=".tmp";
+    {std::ofstream out(stage,std::ios::trunc);
+     if(!out||!writeCourse(out,d)){out.close();std::error_code ec;std::filesystem::remove(stage,ec);return false;}
+     out.close();
+     if(!out){std::error_code ec;std::filesystem::remove(stage,ec);return false;}
+    }
+    std::error_code ec;std::filesystem::rename(stage,file,ec);
+    if(ec){std::error_code discard;std::filesystem::remove(stage,discard);return false;}
+    return true;
 }
 }

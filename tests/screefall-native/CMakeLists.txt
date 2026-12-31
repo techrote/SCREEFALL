@@ -61,3 +61,13 @@ if(WIN32)
 add_test(NAME native-author-view COMMAND screefall-play --author-witness "${CMAKE_CURRENT_BINARY_DIR}/author-view-witness")
 set_tests_properties(native-author-view PROPERTIES LABELS GPU)
 endif()
+
+# Scene builder exercises actual stored positions/materials without constructing Sim.
+add_executable(screefall-course-test ${SRC}/screefall_course_test.cpp)
+target_link_libraries(screefall-course-test PRIVATE screefall-core)
+add_test(NAME course-authoring-cpu COMMAND screefall-course-test)
+set_tests_properties(course-authoring-cpu PROPERTIES LABELS CPU)
+if(WIN32)
+add_test(NAME native-reservoir-view COMMAND screefall-play --reservoir-witness "${CMAKE_CURRENT_BINARY_DIR}/reservoir-view-witness")
+set_tests_properties(native-reservoir-view PROPERTIES LABELS GPU)
+endif()

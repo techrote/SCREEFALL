@@ -30,6 +30,8 @@ inline bool powderMaterial(unsigned m) { return m==0||m==6||m==7; }
 float terrain(float x,float z,Course course=Course::SlateBowl);
 float courseStart(Course course); float courseFinish(Course course); float courseWidth(Course course);
 float needleChannel(float x);
+// Pure authored geometry builder: takes a validated draft, no GPU work or state.
+Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,CrownStock stock,const CourseDraft& draft);
 class Ride {
     Course course_;
     Profile profile_;
