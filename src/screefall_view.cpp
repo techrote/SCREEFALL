@@ -41,6 +41,9 @@ struct View {
   case 8:d.hazardRows=unsigned(std::clamp(int(d.hazardRows)+direction,0,5));break;
   case 9:d.west=unsigned(std::clamp(int(d.west)+direction,0,18));break;
   case 10:d.east=unsigned(std::clamp(int(d.east)+direction,0,18));break;
+  case 11:d.hill2X+=direction*.5f;break;case 12:d.hill2Z+=direction*.1f;break;
+  case 13:d.hill2Height+=direction*.05f;break;case 14:d.hazard2X+=direction*.5f;break;
+  case 15:d.hazard2Z+=direction*.10f;break;case 16:d.hazard2Rows=unsigned(std::clamp(int(d.hazard2Rows)+direction,0,5));break;
   }author(d);
  }
 
@@ -61,7 +64,7 @@ struct View {
   if(!down||repeat)return;
   if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();}else if(!paused)hop=true;}
   if(k==VK_F8){if(ride->frame().result==Result::Ready){auto d=ride->draft();if(!d.enabled){d.enabled=true;if(ride->course()==Course::CrownBasin){d.west=ride->crownStock().west;d.east=ride->crownStock().east;}}author(d);}}
-  if(k==VK_F9)editField=(editField+1)%11;
+  if(k==VK_F9)editField=(editField+1)%17;
   if(k==VK_OEM_PLUS||k==VK_ADD)edit(1);
   if(k==VK_OEM_MINUS||k==VK_SUBTRACT)edit(-1);
   if(k==VK_F10&&ride->draft().enabled&&ride->frame().result==Result::Ready){
@@ -163,6 +166,7 @@ struct View {
    for(float z=-width;z<width;z+=.22f)line(project({d.gateX,t(d.gateX,z)+.16f,z}),project({d.gateX,t(d.gateX,z+.11f)+.16f,z+.11f}),RGB(255,196,91),3);
    auto cross=[&](float x,float z,COLORREF color){auto q=project({x,t(x,z)+.16f,z});line({q.x-7,q.y},{q.x+7,q.y},color,2);line({q.x,q.y-7},{q.x,q.y+7},color,2);};
    cross(d.hillX,d.hillZ,RGB(113,233,218));cross(d.hazardX,d.hazardZ,RGB(255,111,80));
+   cross(d.hill2X,d.hill2Z,RGB(88,180,224));cross(d.hazard2X,d.hazard2Z,RGB(235,146,68));
   }
   auto rider=project(f.board);
   // Heading marker follows actual commanded physical board pose, independent of camera.
@@ -202,8 +206,8 @@ struct View {
        carve?f.planarSpeed:f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
   label(20,h-123,stats,RGB(221,237,242));
   if(ride->draft().enabled){
-    const auto d=ride->draft();const wchar_t* names[]={L"Hill X",L"Hill Z",L"Hill rise",L"Gate X",L"Start X",L"Start Z",L"Rock X",L"Rock Z",L"Rock rows",L"West rows",L"East rows"};
-    const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east)};
+    const auto d=ride->draft();const wchar_t* names[]={L"Hill X",L"Hill Z",L"Hill rise",L"Gate X",L"Start X",L"Start Z",L"Rock X",L"Rock Z",L"Rock rows",L"West rows",L"East rows",L"Hill 2 X",L"Hill 2 Z",L"Hill 2 rise",L"Rock 2 X",L"Rock 2 Z",L"Rock 2 rows"};
+    const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east),d.hill2X,d.hill2Z,d.hill2Height,d.hazard2X,d.hazard2Z,float(d.hazard2Rows)};
     fill({14,158,w-14,205},RGB(13,27,40));
     swprintf_s(stats,L"COURSE EDIT | F9 %ls = %.2f | +/- adjust | F10 save / F11 load",names[editField],values[editField]);label(20,160,stats,RGB(255,198,91));
     label(20,181,editStatus,RGB(167,208,226));
@@ -428,18 +432,24 @@ int authorWitness(std::filesystem::path dir){
  auto check=[&](bool ok,const char* name){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",name);}};
  v.key(VK_F8,true);check(v.ride->draft().enabled&&v.ride->course()==Course::CrownBasin,"editor enters custom Crown");
  auto baselinePinned=v.ride->frame().authoredPinned;
- auto d=v.ride->draft();d.hillHeight=.25f;d.hillZ=.2f;d.gateX=-3.06f;d.startX=-2.70f;d.startZ=-.25f;d.hazardRows=3;d.west=4;d.east=8;v.author(d);
+ for(int i=0;i<13;++i)v.key(VK_F9,true);v.key(VK_OEM_MINUS,true);check(v.editField==13&&v.ride->draft().hill2Height<-.04f,"real editor action sets second hill");
+ for(int i=0;i<4;++i)v.key(VK_F9,true);check(v.editField==0,"all 17 editor fields cycle");
+ auto d=v.ride->draft();d.hillHeight=.25f;d.hillZ=.2f;d.gateX=-3.06f;d.startX=-2.70f;d.startZ=-.25f;d.hazardRows=3;d.west=4;d.east=8;d.hill2Height=-.15f;d.hazard2Rows=2;d.startX=1.05f;d.startZ=-1.77f;v.author(d);
  check(v.ride->frame().snowCount==32*19*12,"edited native stock");
- check(v.ride->frame().authoredPinned==baselinePinned+5*7*3,"edited rock hazard is pinned native grain geometry");
+ check(v.ride->frame().authoredPinned==baselinePinned+5*7*5,"edited rock hazard is pinned native grain geometry");
  {std::stringstream invalid("SCREEFALL-COURSE 1\n5 0 99\n-3.1 -2.75 -.27\n8 .8 0\n13 13\n");auto retained=v.ride->draft();check(!screefall::readCourse(invalid,retained)&&retained.hillHeight==d.hillHeight,"invalid file does not mutate draft");}
  check(v.ride->ground(d.hillX,d.hillZ)>screefall::terrain(d.hillX,d.hillZ,Course::CrownBasin)+.24f,"edited terrain");
  check(v.ride->scene().grips[0].center.x==d.gateX&&v.ride->frame().board.x==d.startX,"actual gate and rider placement");
+ check(v.ride->ground(d.hill2X,d.hill2Z)<screefall::terrain(d.hill2X,d.hill2Z,Course::CrownBasin)-.14f,"second edited terrain depression");
+ {std::stringstream legacy("SCREEFALL-COURSE 1\n5 0 0\n-3.1 -2.75 -.27\n8 .8 0\n13 13\n");screefall::CourseDraft old;check(screefall::readCourse(legacy,old)&&old.hill2Height==0&&old.hazard2Rows==0,"legacy v1 course loads with inert new fields");}
+ {auto overlap=d;overlap.hazard2X=d.hazardX;overlap.hazard2Z=d.hazardZ;check(!overlap.valid(),"overlapping authored rock blocks rejected");}
  auto initial=v.ride->scene().pos;auto phases=v.ride->scene().phase;
  v.key(VK_F10,true);v.key('1',true);v.key(VK_F11,true);
  check(v.ride->draft().enabled&&v.ride->scene().pos.size()==initial.size()&&v.ride->scene().phase==phases,"reload reconstructs native geometry count/identity");
  bool same=initial.size()==v.ride->scene().pos.size();if(same)for(size_t i=0;i<initial.size();++i){const auto a=initial[i],b=v.ride->scene().pos[i];same&=a.x==b.x&&a.y==b.y&&a.z==b.z;}
  check(same,"reload exact native geometry");check(v.save(dir/L"01-authored-ready.bmp"),"authored view");
- v.key(VK_SPACE,true);unsigned moving=0;for(unsigned i=0;i<100&&v.ride->frame().result==Result::Riding;++i){v.brake=i<70;v.step();moving=std::max(moving,v.ride->frame().movingPowder);}
+ v.key(VK_SPACE,true);unsigned moving=0,miss=0,recovered=0;bool captured=false;float carrier=0;for(unsigned i=0;i<1000&&v.ride->frame().result==Result::Riding;++i){auto f=v.ride->frame();float target=f.board.x<2.25f?-1.65f:0.f,projected=f.board.z+.45f*f.lateral;v.left=projected>target+.10f;v.right=projected<target-.10f;v.flat=!(v.left||v.right);v.straighten=v.flat;v.brake=(f.board.x>2.25f&&f.board.x<3.65f&&i<320);v.step();auto g=v.ride->frame();moving=std::max(moving,g.movingPowder);carrier=std::max(carrier,g.carrierX);unsigned support=g.upperMovingSupport+g.lowerMovingSupport+g.gritMovingSupport;if(!g.airborne&&g.planarSpeed>.35f){if(g.board.z<-.95f&&support<3)++miss;if(miss>=10&&g.board.z>-.6f&&support>=6&&g.carrierX>.1f){++recovered;if(!captured){v.camera=Camera::Rider;captured=v.save(dir/L"03-authored-recovery.bmp");v.camera=Camera::Plan;}}}}
+ std::printf("EDITED result=%d ticks=%u miss=%u recovered=%u carrier=%.3f\n",int(v.ride->frame().result),v.ride->frame().ticks,miss,recovered,carrier);check(v.ride->frame().result==Result::Finished&&miss>=10&&recovered>=10&&captured,"edited shoulder misses then recovers onto real moving powder");
  check(moving>100&&v.ride->frame().snowCount==32*19*12,"real edited avalanche flows and retains grains");
  check(v.save(dir/L"02-authored-live.bmp"),"live view");
  v.key('R',true);check(v.ride->draft().enabled&&v.ride->frame().ticks==0,"reset retains draft");

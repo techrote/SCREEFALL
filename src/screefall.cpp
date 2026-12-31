@@ -117,9 +117,9 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         for(int iz=-30;iz<=30;++iz)for(int iy=1;iy<=24;++iy){
             float z=iz*pitch;add(gateX,t(gateX,z)+iy*pitch,z,gate,heldBy(0));
         }
-        if(draft.enabled)for(int ix=-2;ix<=2;++ix)for(int iz=-3;iz<=3;++iz)
-            for(unsigned iy=1;iy<=draft.hazardRows;++iy){
-                float x=draft.hazardX+ix*pitch,z=draft.hazardZ+iz*pitch;
+        if(draft.enabled)for(int hazard=0;hazard<2;++hazard)for(int ix=-2;ix<=2;++ix)for(int iz=-3;iz<=3;++iz)
+            for(unsigned iy=1;iy<=(hazard?draft.hazard2Rows:draft.hazardRows);++iy){
+                float x=(hazard?draft.hazard2X:draft.hazardX)+ix*pitch,z=(hazard?draft.hazard2Z:draft.hazardZ)+iz*pitch;
                 add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
             }
     }else if(rift){

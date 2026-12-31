@@ -204,3 +204,7 @@ Seventh handcrafted course (7/F7), 17.85 m main descent with 39,836 solver parti
 ### 01:57 checkpoint - Crown Stock Lab, interactive authored native reservoirs
 
 Stage 5/6 first editable stock fixture rather than another duplicated course. Independently set finite west/east reservoir depths while Ready, including one-sided and empty dry controls. Canonical terrain, gate, seven courses and five rig profiles preserved. Max 21,888 native powder retained prior to drop; east-only 7,904 total powder (7,298 blue/606 ochre), downstream moving blue peak 5,507, moving powder peak 7,584; 193 actual native carrier contact ticks, peak carrier 2.477 m/s. Empty control zero powder/carrier/support. Native Stock19/19, canonical Crown16/16 and CPU21/21. Next extend editable authored geometry or genuinely different recovery mechanic; do not start procedural terrain before distinct crafted motifs and their native constraints are understood.
+
+### 03:57 checkpoint - multi-element authored recovery
+
+Crown Workshop now handles 17 fields, including two native terrain deformations and two pinned hazards, version 2 save with version 1 read compatibility. An actual reloaded edited lower-shoulder descent finishes t355 with 65 dry moving ticks, 170 recovered-carrier ticks, 6,982 moving grains and 7,296 finite stock conserved. Author18/18 plus three scoped regressions, 4/4 CTests. Next independently placed reservoirs/gates or multiple named launch points, no procedural terrain yet.
