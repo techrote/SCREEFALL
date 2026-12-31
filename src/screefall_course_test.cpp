@@ -72,7 +72,7 @@ int main(){
     for(size_t i=0;stockSame&&i<main.pos.size();++i)if((main.phase[i]&255u)!=3){auto a=main.pos[i],c=alt.pos[i];stockSame=a.x==c.x&&a.y==c.y&&a.z==c.z&&a.w==c.w;}
     expect(stockSame&&q[0].cells==b[0].cells&&q[1].cells==b[1].cells,"switch launch preserves non-rider particles and exact phase identities");
     auto data=encode(other);CourseDraft reloaded;
-    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 5 complete canonical round trip");
+    expect(!data.empty()&&decode(data,reloaded)&&encode(reloaded)==data,"format 6 complete canonical round trip");
     expect(sameGeometry(alt,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{reloaded.west,reloaded.east},reloaded)),"saved active launch reconstructs exact actual scene");
     expect(other.toggleLaunch()&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{other.west,other.east},other)),"return to primary restores exact authored scene");
     auto reject=[&](CourseDraft invalid,const char* label){expect(!invalid.valid()&&encode(invalid).empty(),label);};
@@ -112,9 +112,9 @@ int main(){
            !split.westTrigger(true,split.triggerX,-1.f)&&!split.westTrigger(true,split.triggerX+.4f,1.f),"sensor accepts only actual downstream moving white stock");
     expect(split.eastRelease(0,0,40)==0&&split.eastRelease(0,30,39)==0&&split.eastRelease(0,31,40)==31&&
            split.eastRelease(31,99,0)==31&&d.eastRelease(0,31,40)==0,"east stays held without threshold and latches once on actual observation");
-    CourseDraft v3;std::string legacy=encode(d);legacy.replace(17,1,"3");legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);
+    CourseDraft v3;std::string legacy=encode(d);legacy.replace(17,1,"3");for(int i=0;i<3;++i)legacy.erase(legacy.rfind('\n',legacy.size()-2)+1);
     expect(decode(legacy,v3)&&!v3.splitGate&&sameGeometry(main,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{v3.west,v3.east},v3)),"version 3 upgrade keeps exact shared-sill scene");
-    CourseDraft splitLoaded;expect(decode(encode(split),splitLoaded)&&splitLoaded.splitGate&&sameGeometry(divided,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{splitLoaded.west,splitLoaded.east},splitLoaded)),"split native scene survives V5 round trip");
+    CourseDraft splitLoaded;expect(decode(encode(split),splitLoaded)&&splitLoaded.splitGate&&sameGeometry(divided,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{splitLoaded.west,splitLoaded.east},splitLoaded)),"split native scene survives V6 round trip");
     expect(editCourseField(split,25,1)&&editCourseField(split,26,1)&&split.triggerCount==45&&split.triggerX>-1.1f&&editCourseField(split,24,-1)&&!split.splitGate,"all new fields editable independently");
     invalid=split;invalid.triggerCount=0;reject(invalid,"zero threshold refused");
     invalid=split;invalid.triggerX=-3.f;reject(invalid,"upstream sensor refused");
@@ -134,9 +134,40 @@ int main(){
     expect(aperture.finishCrossing(15.f,-1.6f,15.2f,.1f,z)&&!aperture.finishContains(z),"fast endpoint-inside crossing actually misses");
     expect(!aperture.finishCrossing(15.2f,0,15.f,0,z)&&!aperture.finishCrossing(14.f,0,15.f,0,z),"no reverse or premature crossing");
     invalid=aperture;invalid.finishHalfWidth=1.5f;reject(invalid,"unsafe aperture bounds rejected");
-    CourseDraft v4, gateLoaded;auto old4=encode(split);old4.replace(17,1,"4");old4.erase(old4.rfind('\n',old4.size()-2)+1);
+    CourseDraft v4, gateLoaded;auto old4=encode(split);old4.replace(17,1,"4");for(int i=0;i<2;++i)old4.erase(old4.rfind('\n',old4.size()-2)+1);
     expect(decode(old4,v4)&&!v4.finishEnabled&&sameGeometry(ungated,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{v4.west,v4.east},v4)),"V4 leaves finish disabled and exact geometry intact");
-    expect(decode(encode(aperture),gateLoaded)&&sameGeometry(gated,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{gateLoaded.west,gateLoaded.east},gateLoaded)),"V5 authored geometry exact roundtrip");
+    expect(decode(encode(aperture),gateLoaded)&&sameGeometry(gated,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{gateLoaded.west,gateLoaded.east},gateLoaded)),"V6 authored finish geometry exact roundtrip");
+    CourseDraft v5;auto old5=encode(aperture);old5.replace(17,1,"5");old5.erase(old5.rfind('\n',old5.size()-2)+1);
+    expect(decode(old5,v5)&&v5.runnelDepth==0.f&&sameGeometry(gated,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{v5.west,v5.east},v5)),"V5 exact scene retained, runnel disabled");
+    CourseDraft runnel=v5;runnel.runnelX=7.f;runnel.runnelZ=-.2f;runnel.runnelSweep=.55f;
+    runnel.runnelHalfLength=3.f;runnel.runnelHalfWidth=.65f;runnel.runnelDepth=.30f;
+    expect(runnel.valid()&&std::abs(runnel.runnelOffset(7.f,-.2f)+.30f)<.0001f,"runnel actual central depth");
+    expect(runnel.runnelCentre(4.f)<runnel.runnelCentre(10.f)&&runnel.runnelOffset(5.5f,runnel.runnelCentre(5.5f))<-.1f&&
+           runnel.runnelOffset(5.5f,runnel.runnelCentre(5.5f)+runnel.runnelHalfWidth) == 0.f,"diagonal centre and compact transverse footprint");
+    expect(runnel.runnelOffset(4.f,runnel.runnelCentre(4.f))==0.f&&runnel.runnelOffset(10.f,runnel.runnelCentre(10.f))==0.f&&
+           std::abs(runnel.runnelOffset(4.001f,runnel.runnelCentre(4.001f)))<.00001f,"smooth compact longitudinal taper");
+    auto carved=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{runnel.west,runnel.east},runnel);
+    unsigned moved=0,untouched=0;bool production=carved.phase==gated.phase&&carved.pos.size()==gated.pos.size();
+    float maxDepth=0;
+    for(size_t i=0;production&&i<carved.pos.size();++i){
+        const auto a=carved.pos[i],b=gated.pos[i];
+        const float expected=runnel.runnelOffset(b.x,b.z);
+        production=a.x==b.x&&a.z==b.z&&a.w==b.w;
+        if(expected==0.f){production&=a.y==b.y;++untouched;}
+        else {production&=std::abs(a.y-b.y-expected)<.00001f&&(carved.phase[i]&kFlagPinned)&&!powderMaterial(carved.phase[i]&255u);++moved;maxDepth=std::max(maxDepth,b.y-a.y);}
+    }
+    std::printf("RUNNEL changed pinned %u unaffected %u maxDepth %.5f\n",moved,untouched,maxDepth);
+    expect(production&&moved>500&&untouched>10000&&maxDepth>.29f,"production native pinned grains exactly follow compact depression; stock and phase unchanged");
+    CourseDraft loadedRunnel;expect(decode(encode(runnel),loadedRunnel)&&sameGeometry(carved,makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{loadedRunnel.west,loadedRunnel.east},loadedRunnel)),"V6 reload reconstructs exact actual diagonal runnel scene");
+    expect(editCourseField(loadedRunnel,30,1)&&editCourseField(loadedRunnel,31,1)&&editCourseField(loadedRunnel,32,-1)&&
+           editCourseField(loadedRunnel,33,-1)&&editCourseField(loadedRunnel,34,-1)&&editCourseField(loadedRunnel,35,-1)&&
+           loadedRunnel.runnelX>runnel.runnelX&&loadedRunnel.runnelDepth<runnel.runnelDepth,"six independent bounded authoring fields");
+    invalid=runnel;invalid.runnelHalfWidth=.1f;reject(invalid,"overly narrow channel rejected");
+    invalid=runnel;invalid.runnelSweep=1.f;reject(invalid,"out-of-bounds sweep rejected");
+    invalid=runnel;invalid.runnelX=4.f;invalid.runnelHalfLength=4.f;reject(invalid,"overlong uphill channel rejected");
+    invalid=runnel;invalid.runnelDepth=std::numeric_limits<float>::infinity();reject(invalid,"nonfinite depth rejected");
+    auto runnelData=encode(runnel);runnelData.erase(runnelData.rfind('\n',runnelData.size()-2)+1);
+    expect(!decode(runnelData,loadedRunnel)&&loadedRunnel.runnelDepth<runnel.runnelDepth,"truncated V6 retains prior valid edit");
     // Real file persistence in private temporary directory; no existing user files.
     auto dir=std::filesystem::temp_directory_path()/("screefall-course-contract-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::error_code ec;if(!std::filesystem::create_directory(dir,ec))return 2;

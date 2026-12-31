@@ -180,6 +180,14 @@ struct View {
    cross(d.startX,d.startZ,RGB(255,196,91));
    if(d.alternateEnabled)cross(d.alternateX,d.alternateZ,RGB(178,143,250));
    cross(d.hill2X,d.hill2Z,RGB(88,180,224));cross(d.hazard2X,d.hazard2Z,RGB(235,146,68));
+   if(d.runnelDepth>0.f)for(int i=0;i<24;++i){
+    float x0=d.runnelX-d.runnelHalfLength+2*d.runnelHalfLength*i/24.f;
+    float x1=d.runnelX-d.runnelHalfLength+2*d.runnelHalfLength*(i+1)/24.f;
+    for(float side:{-1.f,0.f,1.f}){
+     float z0=d.runnelCentre(x0)+side*d.runnelHalfWidth,z1=d.runnelCentre(x1)+side*d.runnelHalfWidth;
+     if(side!=0.f||i%2==0)line(project({x0,t(x0,z0)+.17f,z0}),project({x1,t(x1,z1)+.17f,z1}),RGB(142,232,202),2);
+    }
+   }
   }
   auto rider=project(f.board);
   // Heading marker follows actual commanded physical board pose, independent of camera.
@@ -219,8 +227,8 @@ struct View {
        carve?f.planarSpeed:f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
   label(20,h-123,stats,RGB(221,237,242));
   if(ride->draft().enabled){
-    const auto d=ride->draft();const wchar_t* names[]={L"Hill X",L"Hill Z",L"Hill rise",L"Gate X",L"Start X",L"Start Z",L"Rock X",L"Rock Z",L"Rock rows",L"West rows",L"East rows",L"Hill 2 X",L"Hill 2 Z",L"Hill 2 rise",L"Rock 2 X",L"Rock 2 Z",L"Rock 2 rows",L"West pad length",L"West pad offset",L"East pad length",L"East pad offset",L"Enable alternate",L"Alt start X",L"Alt start Z",L"Split sill",L"West sensor X",L"West grain count",L"Finish aperture",L"Finish centre Z",L"Finish half-width"};
-    const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east),d.hill2X,d.hill2Z,d.hill2Height,d.hazard2X,d.hazard2Z,float(d.hazard2Rows),float(d.westPad.columns),float(d.westPad.first),float(d.eastPad.columns),float(d.eastPad.first),float(d.alternateEnabled),d.alternateX,d.alternateZ,float(d.splitGate),d.triggerX,float(d.triggerCount),float(d.finishEnabled),d.finishZ,d.finishHalfWidth};
+    const auto d=ride->draft();const wchar_t* names[]={L"Hill X",L"Hill Z",L"Hill rise",L"Gate X",L"Start X",L"Start Z",L"Rock X",L"Rock Z",L"Rock rows",L"West rows",L"East rows",L"Hill 2 X",L"Hill 2 Z",L"Hill 2 rise",L"Rock 2 X",L"Rock 2 Z",L"Rock 2 rows",L"West pad length",L"West pad offset",L"East pad length",L"East pad offset",L"Enable alternate",L"Alt start X",L"Alt start Z",L"Split sill",L"West sensor X",L"West grain count",L"Finish aperture",L"Finish centre Z",L"Finish half-width",L"Runnel X",L"Runnel Z",L"Runnel sweep",L"Runnel half-length",L"Runnel half-width",L"Runnel depth"};
+    const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east),d.hill2X,d.hill2Z,d.hill2Height,d.hazard2X,d.hazard2Z,float(d.hazard2Rows),float(d.westPad.columns),float(d.westPad.first),float(d.eastPad.columns),float(d.eastPad.first),float(d.alternateEnabled),d.alternateX,d.alternateZ,float(d.splitGate),d.triggerX,float(d.triggerCount),float(d.finishEnabled),d.finishZ,d.finishHalfWidth,d.runnelX,d.runnelZ,d.runnelSweep,d.runnelHalfLength,d.runnelHalfWidth,d.runnelDepth};
     static_assert(sizeof(names)/sizeof(names[0])==screefall::crownEditFields);
     static_assert(sizeof(values)/sizeof(values[0])==screefall::crownEditFields);
     fill({14,158,w-14,205},RGB(13,27,40));
