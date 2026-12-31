@@ -55,7 +55,7 @@ float terrain(float x,float z,Course course) {
     return 1.69f-.34f*x+.20f*z*z+.065f*std::sin(x*3.f)*std::cos(z*4.f);
 }
 namespace {
-Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,CrownStock stock) {
+Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,CrownStock stock, const CourseDraft& draft) {
     const bool ridge=course==Course::RidgeChute, whiteout=isWhiteout(course),xl=course==Course::WhiteoutXL,needle=course==Course::BlackNeedle,rift=course==Course::RiftCrossing,crown=course==Course::CrownBasin;
     Scene s;
     s.boxMin={-3.05f,0,-1.50f}; s.boxMax={3.65f,4.5f,1.50f};
@@ -84,8 +84,8 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         s.mat[riftLower].model=Model::Standard;s.mat[riftLower].rolling=.01f;}
     if(needle){mat(rock,"Black basalt",.20f,.24f,.29f,.44f);mat(4,"Ice escape shelf",.47f,.59f,.66f,.14f);mat(5,"Runout scree",.54f,.46f,.39f,.62f);}
     if(ridge) mat(4,"Firm shelf",.47f,.53f,.57f,.52f);
-    const float gateX=crown?-3.1f:rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=(crown&&shoulderStart)?1.05f:courseStart(course), sz=crown?(shoulderStart?-1.77f:-.27f):rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
-    auto t=[&](float x,float z){return terrain(x,z,course);};
+    const float gateX=draft.enabled?draft.gateX:crown?-3.1f:rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=draft.enabled?draft.startX:(crown&&shoulderStart)?1.05f:courseStart(course), sz=draft.enabled?draft.startZ:crown?(shoulderStart?-1.77f:-.27f):rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
+    auto t=[&](float x,float z){return terrain(x,z,course)+draft.offset(x,z);};
     s.grips={{{gateX,t(gateX,0),0}},{{sx,t(sx,sz)+.11f,sz}}};
     if(rift)s.grips.push_back({{4.55f,t(4.55f,.92f),.92f}});
     if(needle)s.grips.push_back({{4.55f,t(4.55f,-.86f),-.86f}});
@@ -117,6 +117,11 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         for(int iz=-30;iz<=30;++iz)for(int iy=1;iy<=24;++iy){
             float z=iz*pitch;add(gateX,t(gateX,z)+iy*pitch,z,gate,heldBy(0));
         }
+        if(draft.enabled)for(int ix=-2;ix<=2;++ix)for(int iz=-3;iz<=3;++iz)
+            for(unsigned iy=1;iy<=draft.hazardRows;++iy){
+                float x=draft.hazardX+ix*pitch,z=draft.hazardZ+iz*pitch;
+                add(x,t(x,z)+iy*pitch,z,rock,kFlagPinned);
+            }
     }else if(rift){
         // Upper left and lower right stocks are separately identified solver materials
         // with identical powder laws. Second gate uses the upper white stock ONLY.
@@ -275,14 +280,15 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
     return s;
 }
 }
-Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile,bool shoulderStart,CrownStock stock):course_(course),profile_(profile),stock_{std::min(18u,stock.west),std::min(18u,stock.east)},scene_(makeScene(withBoard,course,profile,shoulderStart,stock_)),feedback_(feedback),withBoard_(withBoard),shoulderStart_(shoulderStart) {
+Ride::Ride(bool withBoard,bool feedback,Course course,Profile profile,bool shoulderStart,CrownStock stock,CourseDraft draft):course_(course),profile_(profile),stock_{std::min(18u,stock.west),std::min(18u,stock.east)},draft_(draft.enabled&&draft.valid()&&course==Course::CrownBasin?draft:CourseDraft{}),scene_(makeScene(withBoard,course,profile,shoulderStart,draft_.enabled?CrownStock{draft_.west,draft_.east}:stock_,draft_)),feedback_(feedback),withBoard_(withBoard),shoulderStart_(shoulderStart) {
+    if(draft_.enabled)stock_={draft_.west,draft_.east};
     for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
     sim_.load(scene_,true);
     reset();
 }
 void Ride::selectProfile(Profile profile){
     if(profile_!=profile&&(profile_==Profile::Skimmer||profile==Profile::Skimmer||broadFootprint(profile_)||broadFootprint(profile))){
-        scene_=makeScene(withBoard_,course_,profile,shoulderStart_,stock_);
+        scene_=makeScene(withBoard_,course_,profile,shoulderStart_,stock_,draft_);
         authoredPinned_=0;for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
         sim_.load(scene_,true);
     }
@@ -291,7 +297,15 @@ void Ride::selectProfile(Profile profile){
 bool Ride::setCrownStock(CrownStock stock){
     if(course_!=Course::CrownBasin||f_.result!=Result::Ready||stock.west>18||stock.east>18)return false;
     if(stock.west==stock_.west&&stock.east==stock_.east)return true;
-    stock_=stock;scene_=makeScene(withBoard_,course_,profile_,shoulderStart_,stock_);
+    stock_=stock;if(draft_.enabled){draft_.west=stock.west;draft_.east=stock.east;}scene_=makeScene(withBoard_,course_,profile_,shoulderStart_,stock_,draft_);
+    authoredPinned_=0;for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
+    sim_.load(scene_,true);reset();return true;
+}
+float Ride::ground(float x,float z) const {return terrain(x,z,course_)+draft_.offset(x,z);}
+bool Ride::setDraft(CourseDraft draft){
+    if(course_!=Course::CrownBasin||f_.result!=Result::Ready||!draft.enabled||!draft.valid())return false;
+    draft_=draft;stock_={draft.west,draft.east};
+    scene_=makeScene(withBoard_,course_,profile_,shoulderStart_,stock_,draft_);
     authoredPinned_=0;for(auto phase:scene_.phase)authoredPinned_+=(phase&kFlagPinned)!=0;
     sim_.load(scene_,true);reset();return true;
 }
@@ -309,7 +323,7 @@ void Ride::sample(){
     std::vector<float> supports;
     f_.leftSupport=f_.rightSupport=0;f_.upperMovingSupport=f_.lowerMovingSupport=f_.gritMovingSupport=0;f_.supportGrip=1.f;
     const bool broad=broadFootprint(profile_);
-    const float ground=terrain(f_.board.x,f_.board.z,course_);
+    const float ground=this->ground(f_.board.x,f_.board.z);
     for(const auto& p:particles_)if(powderMaterial(p.material)) {
         ++f_.snowCount;f_.movingPowder+=p.velocity.x*p.velocity.x+p.velocity.y*p.velocity.y+p.velocity.z*p.velocity.z>.25f;total+=p.position.x;f_.snowPast+=p.position.x>((course_==Course::RiftCrossing||course_==Course::CrownBasin)?-2.85f:course_==Course::BlackNeedle?-2.85f:isWhiteout(course_)?-1.68f:course_==Course::RidgeChute?-1.20f:-.8f);
         if(course_==Course::RiftCrossing && p.material==snow && p.position.x>1.45f && p.position.x<2.15f && p.velocity.x>.5f) ++f_.triggerStock;
@@ -329,7 +343,7 @@ void Ride::sample(){
         };
         if(broad){
             if(wing){
-                const float base=terrain(p.position.x,p.position.z,course_);
+                const float base=this->ground(p.position.x,p.position.z);
                 if(p.position.y>=base-.035f&&p.position.y<=f_.board.y+.13f){
                     supportObserved(p.position.y+p.radius-base);
                     if(wing<0)++f_.leftSupport;else ++f_.rightSupport;
@@ -366,9 +380,9 @@ void Ride::advance(Input input){
         f_.edge=f_.airborne?.15f:(ice?.68f:scree?1.05f:1.f)-.42f*powder;
         const float flowBoost=feedback_&&!f_.airborne?std::clamp(f_.flow-f_.speed,-1.5f,2.5f)*powder*.65f:0.f;
         // Real banked topography plus grain readback; still a capped kinematic approximation.
-        const float grade=(terrain(f_.board.x-.025f,f_.board.z,course_)-terrain(f_.board.x+.025f,f_.board.z,course_))/.05f;
+        const float grade=(ground(f_.board.x-.025f,f_.board.z)-ground(f_.board.x+.025f,f_.board.z))/.05f;
         if(input.hop&&!f_.airborne){f_.airborne=true;f_.vertical=skim?3.0f:2.2f;++f_.hops;}
-        const float gradeZ=(terrain(f_.board.x,f_.board.z-.025f,course_)-terrain(f_.board.x,f_.board.z+.025f,course_))/.05f;
+        const float gradeZ=(ground(f_.board.x,f_.board.z-.025f)-ground(f_.board.x,f_.board.z+.025f))/.05f;
         if(profile_==Profile::Reference){
         f_.speed=std::clamp(f_.speed+dt*(std::clamp((whiteout?3.7f:2.65f)+grade*1.3f,1.8f,whiteout?4.8f:3.8f)-(scree?1.1f:0.f)-.45f*f_.speed-1.55f*powder+flowBoost-(input.brake&&!f_.airborne?5.f:0.f)-.75f*std::abs(input.steer)*f_.edge),0.f,whiteout?5.3f:3.4f);
         f_.lateral+=dt*(input.steer*3.2f*f_.edge-f_.lateral*(f_.airborne?1.1f:3.f)+(feedback_&&!f_.airborne?f_.drift*powder*.75f:0.f));
@@ -391,11 +405,11 @@ void Ride::advance(Input input){
         f_.planarSpeed=std::hypot(f_.speed,f_.lateral);
         f_.board.x+=dt*f_.speed;
         f_.board.z+=dt*f_.lateral;
-        float rest=terrain(f_.board.x,f_.board.z,course_)+.11f+(feedback_?.65f*f_.support:0.f);
+        float rest=ground(f_.board.x,f_.board.z)+.11f+(feedback_?.65f*f_.support:0.f);
         if(skim||broadFootprint(profile_)){
             // Candidate-position support from the last actual native snapshot, not the old board position.
             // Require a coherent local bed, use robust height and mean vertical motion of its top half.
-            const float ground=terrain(f_.board.x,f_.board.z,course_);
+            const float ground=this->ground(f_.board.x,f_.board.z);
             std::vector<std::pair<float,float>> bed;
             if(feedback_)for(const auto& grain:particles_)if(powderMaterial(grain.material)){
                 const bool broad=broadFootprint(profile_);
@@ -403,7 +417,7 @@ void Ride::advance(Input input){
                 const bool under=broad?std::abs(dx)<.49f&&std::abs(dz)<.49f&&footprintWing(profile_,dx,dz,f_.heading)!=0:
                     std::abs(dx)<.19f&&std::abs(dz)<.13f;
                 if(!under)continue;
-                const float base=broad?terrain(grain.position.x,grain.position.z,course_):ground;
+                const float base=broad?this->ground(grain.position.x,grain.position.z):ground;
                 if(grain.position.y>=base-.035f&&grain.position.y<=f_.board.y+.07f)
                     bed.emplace_back(grain.position.y+grain.radius-base,grain.velocity.y);
             }
@@ -453,7 +467,7 @@ void Ride::advance(Input input){
         }
         bool hitRock=false;
         if((profile_==Profile::Reference?f_.speed:f_.planarSpeed)>1.2f)for(const auto& grain:particles_)if(grain.material==rock&&
-            grain.position.y>terrain(grain.position.x,grain.position.z,course_)+.05f&&
+            grain.position.y>ground(grain.position.x,grain.position.z)+.05f&&
             std::abs(grain.position.x-f_.board.x)<.20f&&std::abs(grain.position.z-f_.board.z)<.14f&&
             std::abs(grain.position.y-f_.board.y)<.10f){hitRock=true;break;}
         if(std::abs(f_.board.z)>courseWidth(course_) || hitRock || (profile_!=Profile::Reference && f_.board.x<scene_.boxMin.x+.20f))

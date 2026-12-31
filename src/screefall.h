@@ -1,5 +1,6 @@
 #pragma once
 #include "sim.h"
+#include "screefall_course.h"
 #include "screefall_motion.h"
 namespace screefall {
 enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin };
@@ -35,6 +36,7 @@ class Ride {
     CarveMotion carve_{};
     unsigned authoredPinned_=0;
     CrownStock stock_{};
+    CourseDraft draft_{};
     Scene scene_;
     Sim sim_;
     Frame f_;
@@ -42,12 +44,15 @@ class Ride {
     float startMean_=0; bool feedback_=true, withBoard_=true, shoulderStart_=false;
     void sample();
 public:
-    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference,bool shoulderStart=false,CrownStock stock={});
+    explicit Ride(bool withBoard=true,bool feedback=true,Course course=Course::SlateBowl,Profile profile=Profile::Reference,bool shoulderStart=false,CrownStock stock={},CourseDraft draft={});
     Course course() const {return course_;}
     Profile profile() const {return profile_;}
     bool shoulderStart() const {return shoulderStart_;}
     CrownStock crownStock() const {return stock_;}
     bool setCrownStock(CrownStock stock);
+    const CourseDraft& draft() const {return draft_;}
+    float ground(float x,float z) const;
+    bool setDraft(CourseDraft draft);
     void selectProfile(Profile profile);
     void reset();
     void drop();

@@ -50,4 +50,8 @@ Press **J** to cycle Twin Runner → Deep Sled → Flow Carve (each resets the s
 
 ### Crown Stock Lab
 
-While **READY** on Crown (7/F7), press **U** for west or **I** for east to cycle each actual reservoir through 13 (canonical), 18, 0, 4 and 8 grain rows. This changes native solver stock, not an FX slider. Experiment with dry starts, unilateral flow and the maximum stock. **R**, **L** (launch) and the rig selectors retain the selected depths; selecting **7/F7** restores the canonical pair. Edits are locked during a ride. No terrain editing or permanent custom-course file yet.
+While **READY** on Crown (7/F7), press **U** for west or **I** for east to cycle each actual reservoir through 13 (canonical), 18, 0, 4 and 8 grain rows. This changes native solver stock, not an FX slider. Experiment with dry starts, unilateral flow and the maximum stock. **R**, **L** (launch) and the rig selectors retain the selected depths; selecting **7/F7** restores the canonical pair. Edits are locked during a ride. For a separate editable custom course, use the Crown Course Workshop below.
+
+### Crown Course Workshop
+
+Press **F8 while Ready** to create an editable Crown-template copy (canonical courses stay untouched). Plan view opens paused. **F9** cycles the selected parameter and **+/-** changes it: a localized terrain rise/depression, release gate, rider starting coordinates, a pinned rock obstacle, and both native reservoir depths. Cyan/red crosses mark the hill/hazard, amber marks the gate. **F10** saves the validated course as `crown-authored.course` in the current working directory; **F11** loads it while Ready. Space drops in, R retries the edited course, 1-7 restores a built-in course. The format is intentionally bounded and versioned, not procedural terrain generation or a freehand level editor. See [build guide](docs/SCREEFALL-BUILD.md) and [journal](docs/SCREEFALL-JOURNAL.md).
