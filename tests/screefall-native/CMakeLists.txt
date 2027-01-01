@@ -144,3 +144,7 @@ if(WIN32)
 add_test(NAME passport-file-view COMMAND screefall-play --passport-file-witness "${CMAKE_CURRENT_BINARY_DIR}/passport-file-witness")
 set_tests_properties(passport-file-view PROPERTIES LABELS CPU)
 endif()
+
+add_executable(screefall-retry-trail-test ${SRC}/screefall_retry_trail_test.cpp)
+add_test(NAME retry-trail-cpu COMMAND screefall-retry-trail-test)
+set_tests_properties(retry-trail-cpu PROPERTIES LABELS CPU)

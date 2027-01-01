@@ -19,6 +19,7 @@
 #include "screefall_stamp.h"
 #include "screefall.h"
 #include "screefall_passport.h"
+#include "screefall_retry_trail.h"
 #include "fatal.h"
 namespace {
 using screefall::Result;
@@ -48,6 +49,8 @@ struct View {
  std::unique_ptr<screefall::Ride> ride;
  bool left=false,right=false,brake=false,hop=false,paused=false,flat=false,straighten=false,brace=false;
  Camera camera=Camera::Overview;
+ screefall::RetryTrail retryTrail;
+ bool showRetryTrail=false;
  std::filesystem::path coursePath=L"crown-authored.course";
  unsigned editField=0, courseSlot=0;
  std::wstring editStatus=L"";
@@ -174,7 +177,7 @@ struct View {
   if(!screefall::recordPassportFinish(record(),ride->frame().ticks,surfTicks,longest))return;
   if(!ledgerPath.empty()&&!ledgerBlocked)saveLedger();
  }
- void fresh(){powderTicks=surfTicks=streak=longest=earned=0;dryRun=wetRun=rejoins=0;hasSurf=flowLost=false;}
+ void fresh(bool sameRide=false){if(!sameRide)retryTrail.clear();powderTicks=surfTicks=streak=longest=earned=0;dryRun=wetRun=rejoins=0;hasSurf=flowLost=false;}
  bool contact() const {const auto& f=ride->frame();return !f.airborne&&f.localSnow>8&&f.flow>.5f&&(ride->profile()==Profile::Reference||f.supportSamples>=6);}
  bool surfing() const {return contact()&&(ride->profile()==Profile::Reference?ride->frame().speed:ride->frame().planarSpeed)>.35f;}
  double carry=0;
@@ -189,9 +192,10 @@ struct View {
   if(k=='Q')straighten=down;
   if(k=='E')brace=down;
   if(!down||repeat)return;
+  if(k=='G'){showRetryTrail=!showRetryTrail;return;}
   if(k=='B'&&ride->frame().result!=Result::Riding){ledgerOpen=!ledgerOpen;clear();return;}
   if(ledgerOpen){ledgerOpen=false;clear();}
-  if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();}else if(!paused)hop=true;}
+  if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();retryTrail.observe(ride->frame(),false);}else if(!paused)hop=true;}
   if(k==VK_F8){if(ride->frame().result==Result::Ready){auto d=ride->draft();if(!d.enabled){d.enabled=true;if(ride->course()==Course::CrownBasin){d.west=ride->crownStock().west;d.east=ride->crownStock().east;}if(author(d)){clearHistory();editField=0;}}else{clear();paused=true;camera=Camera::Plan;}}}
   if(k==VK_F9)editField=(editField+1)%screefall::crownEditFields;
   if(ride->draft().enabled&&ride->frame().result==Result::Ready){
@@ -220,7 +224,7 @@ struct View {
   }
   if(k=='L'&&!ride->draft().enabled&&(ride->course()==Course::CrownBasin||ride->course()==Course::WhiteoutGrand)&&ride->frame().result==Result::Ready){const auto course=ride->course();const auto profile=ride->profile();const bool other=!ride->shoulderStart();const auto stock=ride->crownStock();clear();fresh();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,course,profile,other,stock);}
   if((k=='U'||k=='I')&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){auto stock=ride->crownStock();if(k=='U')stock.west=screefall::nextStockDepth(stock.west);else stock.east=screefall::nextStockDepth(stock.east);if(ride->draft().enabled){auto d=ride->draft();d.west=stock.west;d.east=stock.east;revise(d);}else if(ride->setCrownStock(stock)){clear();fresh();}}
-  if(k=='R'){clear();fresh();paused=false;camera=Camera::Overview;ride->reset();}
+  if(k=='R'){clear();retryTrail.retry();fresh(true);paused=false;camera=Camera::Overview;ride->reset();}
   if(k=='1'||k=='2'||k=='3'||k=='4'||k=='5'||k=='6'||k=='7'||k=='8'||k==VK_F7||k==VK_F6||k==VK_F5||k==VK_F4||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=k=='8'?Course::WhiteoutGrand:(k=='7'||k==VK_F7)?Course::CrownBasin:(k=='6'||k==VK_F6)?Course::RiftCrossing:(k=='5'||k==VK_F5)?Course::BlackNeedle:(k=='4'||k==VK_F4)?Course::WhiteoutXL:(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();fresh();clearHistory();editField=0;paused=false;camera=Camera::Overview;const auto profile=ride->profile();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c,profile);}
  }
  void step(){if(!paused){const bool riding=ride->frame().result==Result::Riding;
@@ -228,6 +232,7 @@ struct View {
   if(riding){
    powderTicks+=contact();const bool surf=surfing();surfTicks+=surf;streak=surf?streak+1:0;longest=std::max(longest,streak);
    if(ride->frame().result==Result::Riding||ride->frame().result==Result::Finished)updateRecovery();
+   retryTrail.observe(ride->frame(),surf);
    if(ride->frame().result==Result::Finished)finishRun();
   }
  }}
@@ -333,6 +338,21 @@ struct View {
   if(legacyParticleSort)for(auto* p:order){const auto q=project(p->position);const int r=radius(*p);if(inView(*p,q,r))draw(*p,q,r);}
   else for(const auto& p:visible)if(p.grain)draw(*p.grain,p.q,p.radius);
   if(!stamp){SelectObject(dc,ob);SelectObject(dc,op);for(auto& row:brushes)for(auto b:row)if(b)DeleteObject(b);}
+  // Historical line only: thin segments show where actual board observations
+  // were made on the same ride configuration, never where future powder will be.
+  if(showRetryTrail&&retryTrail.available()){
+   const auto& trail=retryTrail.previous();
+   auto colour=[](screefall::TrailContact c){return c==screefall::TrailContact::Flow?RGB(89,222,193):c==screefall::TrailContact::Air?RGB(180,158,241):RGB(176,180,188);};
+   for(size_t i=1;i<trail.points.size();++i){
+    const auto& a=trail.points[i-1];const auto& b=trail.points[i];
+    line(project(a.pos),project(b.pos),colour(b.contact),2);
+   }
+   const auto end=project(trail.points.back().pos);
+   if(!trail.truncated){
+    const auto c=trail.end==Result::Wipeout||trail.end==Result::MissedFinish?RGB(255,120,80):trail.end==Result::Finished?RGB(255,218,110):RGB(176,180,188);
+    line({end.x-5,end.y-5},{end.x+5,end.y+5},c,2);line({end.x-5,end.y+5},{end.x+5,end.y-5},c,2);
+   }
+  }
   const auto& finishDraft=ride->draft();
   const bool aperture=finishDraft.enabled&&finishDraft.finishEnabled;
   const float span=aperture?finishDraft.finishHalfWidth:width;
@@ -477,6 +497,13 @@ struct View {
   swprintf_s(stats,L"Native %u total / %u movable authored / %u powder moving >0.5 m/s",f.sampledTotal,f.authoredFree,f.movingPowder);
   label(20,h-82,stats,RGB(167,208,226));
   label(20,h-62,recoveryMessage(),flowLost||f.lossCause!=screefall::LossCause::None?RGB(255,170,92):RGB(113,233,218));
+  if(showRetryTrail){
+   const auto& old=retryTrail.previous();
+   const std::wstring msg=!retryTrail.available()?L"LINE HISTORY ON | ride, then R to see previous line":
+    L"LAST RUN | grey firm / teal flowing / violet air | "+std::wstring(old.truncated?L"partial trace":old.end==Result::Finished?L"finish X":old.end==Result::Wipeout||old.end==Result::MissedFinish?causeName(old.cause):L"retry point X");
+   fill({0,h-202,w,h-180},RGB(14,28,40));
+   label(20,h-200,msg+L" | G hide",RGB(180,190,208));
+  }else if(retryTrail.available()){fill({0,h-202,w,h-180},RGB(14,28,40));label(20,h-200,L"G show previous line | actual last ride, not a forecast",RGB(180,190,208));}
   const int bar0=20,bar1=std::max(21,w-20),y=h-23;
   fill({bar0,y,bar1,y+7},RGB(39,62,77));
   auto pos=[&](float x){return bar0+int((bar1-bar0)*std::clamp((x-leftBound)/(finish-leftBound),0.f,1.f));};

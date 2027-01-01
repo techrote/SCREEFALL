@@ -73,3 +73,7 @@ The lower HUD distinguishes moving support, a lost flow line, and a recovered en
 ### Emergency edge brace
 
 Hold **E** on Flow Carve, Skimmer, Twin Runner or Deep Sled to set a firm recovery edge when drifting sideways toward a bank or outcrop. This is a speed-for-control trade: stronger board-relative lateral damping and additional bounded drag, but slower turning. E wins over W's released edge while held; S remains the full relative brake. The board still follows actual moving support, and the brace cannot create propulsion, rescue an airborne board or grant any score. Release E to resume normal control; pause, focus loss and resets clear it. Reference remains unchanged. See the journal for matched controller evidence; native avalanche qualification is pending.
+
+### Learn from the last line
+
+After a run (including a wipeout or deliberate mid-run retry), press R then G to overlay the previous actual board line. Grey marks firm/non-surfing travel, teal actual moving-powder surfing and violet airborne travel. The X marks a finish, wipeout or the retry point; the legend names the actual outcome. G hides the overlay. The previous line remains visible through repeated R while Ready, but changing course, rig, launch, stock or draft clears it. The trace is bounded and session-only; it is not a prediction of the moving avalanche, does not control the next ride, and never changes scores.
