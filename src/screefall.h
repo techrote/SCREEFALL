@@ -3,7 +3,7 @@
 #include "screefall_course.h"
 #include "screefall_motion.h"
 namespace screefall {
-enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin };
+enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin, WhiteoutGrand };
 enum class Result { Ready, Riding, Finished, Wipeout, MissedFinish };
 // Authored crown stock depths, in native grain rows. Other courses remain unchanged.
 struct CrownStock { unsigned west=13,east=13; };

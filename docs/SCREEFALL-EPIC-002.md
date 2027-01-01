@@ -208,3 +208,7 @@ Stage 5/6 first editable stock fixture rather than another duplicated course. In
 ### 03:57 checkpoint - multi-element authored recovery
 
 Crown Workshop now handles 17 fields, including two native terrain deformations and two pinned hazards, version 2 save with version 1 read compatibility. An actual reloaded edited lower-shoulder descent finishes t355 with 65 dry moving ticks, 170 recovered-carrier ticks, 6,982 moving grains and 7,296 finite stock conserved. Author18/18 plus three scoped regressions, 4/4 CTests. Next independently placed reservoirs/gates or multiple named launch points, no procedural terrain yet.
+
+### 2027-01-01 03:57 checkpoint — Whiteout Grand, linked-sector mountain
+
+Eighth native authored course, 25.25 m; 64,602 actual grains and 28,712 finite movable stock in upper white, middle blue and lower golden reservoirs. Two independent later gates open from measured preceding-material flow, not rider position; the matched no-drop control holds both. Real Flow Carve ride finished t420 with 287 surf ticks and moving support from all three stocks, peak 21,102 moving grains. Native 14/14 and CPU 74/74 (five new scene checks). GDI overview corrected for visible native grain dots at the larger scale. Original seven profiles/course-record identities remain unchanged; Grand is free ride. No foreground human, solved force/torque or full-FPS claim. Next meaningful Stage 5 dependency: alternative sustained or safe escape Grand line and actual aerial transfer/landing as useful, then higher-volume profiling rather than another record menu.

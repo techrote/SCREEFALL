@@ -95,3 +95,8 @@ if(WIN32)
 add_test(NAME native-challenge-view COMMAND screefall-play --challenge-witness "${CMAKE_CURRENT_BINARY_DIR}/challenge-view-witness")
 set_tests_properties(native-challenge-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-grand-view COMMAND screefall-play --grand-witness "${CMAKE_CURRENT_BINARY_DIR}/grand-view-witness")
+set_tests_properties(native-grand-view PROPERTIES LABELS GPU)
+endif()

@@ -42,6 +42,29 @@ int main(){
         auto a=got[i],b=want[i];exact=a.x==b.x&&a.z==b.z&&a.row==b.row&&a.west==b.west&&a.grit==b.grit;
     }
     expect(exact&&got.size()==15808,"disabled draft canonical emitter exact order and coordinates");
+    const auto grand=makeScene(true,Course::WhiteoutGrand,Profile::FlowCarve,false,{},{}),
+               repeatedGrand=makeScene(true,Course::WhiteoutGrand,Profile::FlowCarve,false,{},{});
+    expect(grand.grips.size()==4&&grand.matCount==8&&sameGeometry(grand,repeatedGrand),"Grand four-grip native geometry exact deterministic reconstruction");
+    unsigned grandStocks[3]={},heldGates[4]={};bool regionValid=true,finite=true;
+    for(size_t i=0;i<grand.pos.size();++i){
+        const auto p=grand.pos[i];const auto phase=grand.phase[i];const auto m=phase&255u;
+        finite&=std::isfinite(p.x)&&std::isfinite(p.y)&&std::isfinite(p.z)&&
+            p.x>=grand.boxMin.x&&p.x<=grand.boxMax.x&&p.y>=grand.boxMin.y&&p.y<=grand.boxMax.y&&p.z>=grand.boxMin.z&&p.z<=grand.boxMax.z;
+        if(powderMaterial(m)){
+            const unsigned k=m==0?0:m==6?1:2;
+            ++grandStocks[k];regionValid&=!(phase&kFlagPinned)&&
+                (k==0?p.x< -3.1f:k==1?p.x>3.f&&p.x<5.3f&&p.z<-.25f:p.x>11.f&&p.x<13.65f&&p.z>.25f);
+        }
+        if(m==2)for(unsigned j:{0u,2u,3u})if((phase&0xff00u)==heldBy(j))++heldGates[j];
+    }
+    expect(grandStocks[0]==12992&&grandStocks[1]==7800&&grandStocks[2]==7920&&regionValid,"Grand distinct finite unpinned stock in three nonoverlapping authored regions");
+    expect(heldGates[0]==1525&&heldGates[2]==437&&heldGates[3]==414&&heldGates[1]==0,"Grand three actual held release curtains, no board-driven gate");
+    expect(finite&&grand.pos.size()==64602,"Grand actual scene has all finite grains inside solver box");
+    float previous=terrain(courseStart(Course::WhiteoutGrand),0,Course::WhiteoutGrand);
+    bool downhill=true;for(float x=courseStart(Course::WhiteoutGrand)+.05f;x<courseFinish(Course::WhiteoutGrand);x+=.05f){
+        const float y=terrain(x,0,Course::WhiteoutGrand);downhill&=std::abs(y-previous)<.08f;previous=y;
+    }
+    expect(downhill&&terrain(courseStart(Course::WhiteoutGrand),0,Course::WhiteoutGrand)-previous>10.f,"continuous long descending authored bed without geometry discontinuity");
     auto base=makeScene(true,Course::CrownBasin,Profile::FlowCarve,false,{13,13},{});
     auto baseBound=stockBounds(base);
     expect(baseBound[0].cells==7904&&baseBound[1].cells==7904,"canonical actual scene unchanged stock census");
