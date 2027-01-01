@@ -165,3 +165,7 @@ Run the targeted native GPU test: ctest --test-dir build-screefall -R native-cha
 ### Eighth course, Whiteout Grand
 
 Select **8** (not F8, which remains Crown authoring). The normal launcher uses all seven original stock courses and the added Grand free ride; its prior passport file remains seven courses by five rigs. Run the scoped hidden native verification with `screefall-play.exe --grand-witness <isolated-output-dir>` or CTest `native-grand-view` on the CUDA/GDI target. This exercises the actual common viewer actions and native simulation, 45 ready ticks with no drop, sequential measured gate opening, three material-support observations, finish, reset, and old Crown selection. No physical owner-input or Vulkan claim. `course-authoring-cpu` now includes deterministic Grand geometry, stock/gate identity, finite bounds and continuity checks.
+
+### Native flow recovery
+
+Run `screefall-play.exe --recovery-witness <isolated-output-dir>` or CTest `native-recovery-view` on Windows CUDA/GDI. The witness drives the existing Reference profile down a deliberately lost-and-rejoined Whiteout line, verifies finite stock, real sustained moving support, positive/negative vicinity samples, pause and retry isolation, then forces an actual course-bank wipeout and confirms the retained failure cause. GDI captures record the lost/rejoined and terminal states; they are not a human-input or Vulkan claim.

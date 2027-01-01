@@ -100,3 +100,8 @@ if(WIN32)
 add_test(NAME native-grand-view COMMAND screefall-play --grand-witness "${CMAKE_CURRENT_BINARY_DIR}/grand-view-witness")
 set_tests_properties(native-grand-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-recovery-view COMMAND screefall-play --recovery-witness "${CMAKE_CURRENT_BINARY_DIR}/recovery-view-witness")
+set_tests_properties(native-recovery-view PROPERTIES LABELS GPU)
+endif()

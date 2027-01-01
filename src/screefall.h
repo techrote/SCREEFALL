@@ -5,12 +5,14 @@
 namespace screefall {
 enum class Course { SlateBowl, RidgeChute, Whiteout, WhiteoutXL, BlackNeedle, RiftCrossing, CrownBasin, WhiteoutGrand };
 enum class Result { Ready, Riding, Finished, Wipeout, MissedFinish };
+enum class LossCause { None, SideBoundary, RockImpact, HardLanding, UphillBoundary, FinishAperture };
 // Authored crown stock depths, in native grain rows. Other courses remain unchanged.
 struct CrownStock { unsigned west=13,east=13; };
 inline unsigned nextStockDepth(unsigned n){return n==13?18:n==18?0:n==0?4:n==4?8:13;}
 struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; };
 struct Frame {
     Result result=Result::Ready;
+    LossCause lossCause=LossCause::None;
     Vec3 board{};
     float speed=0, lateral=0, snowTravel=0, localSnow=0, score=0;
     float finishCrossingZ=0;

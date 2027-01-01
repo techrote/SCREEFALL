@@ -511,7 +511,7 @@ void Ride::advance(Input input){
                     const float rx=f_.speed-f_.flow*confidence,rz=f_.lateral-f_.drift*confidence;
                     f_.landingSlip=-std::sin(f_.heading)*rx+std::cos(f_.heading)*rz;
                     f_.airborne=false;f_.vertical=0;f_.board.y=rest;
-                    if(skim&&skimmerHardLanding(f_.landingClosing,f_.landingSlip)){++f_.hardLandings;f_.result=Result::Wipeout;}
+                    if(skim&&skimmerHardLanding(f_.landingClosing,f_.landingSlip)){++f_.hardLandings;f_.result=Result::Wipeout;f_.lossCause=LossCause::HardLanding;}
                     else ++f_.landings;
                 }
             }else{f_.vertical=0;f_.board.y+=std::clamp(rest-f_.board.y,-.04f,.04f);}
@@ -551,12 +551,16 @@ void Ride::advance(Input input){
             grain.position.y>ground(grain.position.x,grain.position.z)+.05f&&
             std::abs(grain.position.x-f_.board.x)<.20f&&std::abs(grain.position.z-f_.board.z)<.14f&&
             std::abs(grain.position.y-f_.board.y)<.10f){hitRock=true;break;}
-        if(std::abs(f_.board.z)>courseWidth(course_) || hitRock || (profile_!=Profile::Reference && f_.board.x<scene_.boxMin.x+.20f))
-            f_.result=Result::Wipeout;
-        else if(f_.result!=Result::Wipeout&&f_.board.x>=courseFinish(course_)){
+        if(f_.result!=Result::Wipeout){
+            if(std::abs(f_.board.z)>courseWidth(course_)){f_.result=Result::Wipeout;f_.lossCause=LossCause::SideBoundary;}
+            else if(hitRock){f_.result=Result::Wipeout;f_.lossCause=LossCause::RockImpact;}
+            else if(profile_!=Profile::Reference&&f_.board.x<scene_.boxMin.x+.20f){f_.result=Result::Wipeout;f_.lossCause=LossCause::UphillBoundary;}
+        }
+        if(f_.result!=Result::Wipeout&&f_.board.x>=courseFinish(course_)){
             if(crown&&draft_.enabled&&draft_.finishEnabled){
                 if(draft_.finishCrossing(before.x,before.z,f_.board.x,f_.board.z,f_.finishCrossingZ))
-                    f_.result=draft_.finishContains(f_.finishCrossingZ)?Result::Finished:Result::MissedFinish;
+                    {f_.result=draft_.finishContains(f_.finishCrossingZ)?Result::Finished:Result::MissedFinish;
+                    if(f_.result==Result::MissedFinish)f_.lossCause=LossCause::FinishAperture;}
             }else f_.result=Result::Finished;
         }
     }
