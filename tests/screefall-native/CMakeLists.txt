@@ -116,3 +116,14 @@ if(WIN32)
 add_test(NAME native-render-cull-view COMMAND screefall-play --render-cull-witness "${CMAKE_CURRENT_BINARY_DIR}/render-cull-view-witness")
 set_tests_properties(native-render-cull-view PROPERTIES LABELS GPU)
 endif()
+
+# Exact duplicate footprint suppression (pure host, real authored Grand scene).
+add_executable(screefall-footprint-test ${SRC}/screefall_footprint_test.cpp)
+target_link_libraries(screefall-footprint-test PRIVATE screefall-core)
+add_test(NAME footprint-suppression-cpu COMMAND screefall-footprint-test)
+set_tests_properties(footprint-suppression-cpu PROPERTIES LABELS CPU)
+
+if(WIN32)
+add_test(NAME native-footprint-view COMMAND screefall-play --footprint-witness "${CMAKE_CURRENT_BINARY_DIR}/footprint-view-witness")
+set_tests_properties(native-footprint-view PROPERTIES LABELS GPU)
+endif()
