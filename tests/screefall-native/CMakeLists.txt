@@ -111,3 +111,8 @@ add_executable(screefall-rock-impact-test ${SRC}/screefall_rock_impact_test.cpp)
 target_link_libraries(screefall-rock-impact-test PRIVATE screefall-core)
 add_test(NAME rock-impact-locality-cpu COMMAND screefall-rock-impact-test)
 set_tests_properties(rock-impact-locality-cpu PROPERTIES LABELS CPU)
+
+if(WIN32)
+add_test(NAME native-render-cull-view COMMAND screefall-play --render-cull-witness "${CMAKE_CURRENT_BINARY_DIR}/render-cull-view-witness")
+set_tests_properties(native-render-cull-view PROPERTIES LABELS GPU)
+endif()
