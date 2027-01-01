@@ -485,6 +485,89 @@ int authorWitness(std::filesystem::path dir){
 // Focused native witness for the new persisted stock/launch editor; does not
 // require a scripted full descent, a score, or the previous recovery route.
 // Matched native shoulder input sequence, changing only the authored finish.
+
+int runnelWitness(std::filesystem::path dir){
+ View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,Profile::FlowCarve);
+ v.coursePath=dir/L"runnel.course";unsigned n=0,bad=0;
+ auto test=[&](bool ok,const char* msg){++n;std::printf("%s %s\n",ok?"PASS":"FAIL",msg);if(!ok)++bad;};
+ screefall::CourseDraft sample;std::ifstream input("examples/crown-diagonal-runnel.course");
+ if(!screefall::readCourse(input,sample)||sample.runnelDepth!=.30f){test(false,"load actual V6 example from repo root");return 1;}
+ auto census=[&](){std::array<unsigned,3> ids{};for(const auto& p:v.ride->particles())if(screefall::powderMaterial(p.material))++ids[p.material==0?0:p.material==6?1:2];return ids;};
+ auto finite=[&](){for(const auto& p:v.ride->particles())if(!std::isfinite(p.position.x)||!std::isfinite(p.position.y)||!std::isfinite(p.position.z)||!std::isfinite(p.velocity.x)||!std::isfinite(p.velocity.y)||!std::isfinite(p.velocity.z))return false;
+  const auto& f=v.ride->frame();return std::isfinite(f.board.x)&&std::isfinite(f.board.y)&&std::isfinite(f.board.z)&&std::isfinite(f.support)&&std::isfinite(f.carrierZ);};
+ struct Slice {std::array<unsigned,5> bin{};unsigned count=0;double vz=0;};
+ struct Observation {unsigned tick=0;std::array<Slice,3> slices{};};
+ std::array<std::vector<Observation>,4> observations;
+ std::array<std::array<unsigned,3>,4> stocks{};
+ for(unsigned trial=0;trial<4;++trial){
+  auto d=sample;const bool trench=trial%2==0;if(!trench)d.runnelDepth=0.f;
+  if(trial>=2)d.hazardRows=d.hazard2Rows=0;
+  v.key('R',true);v.author(d);
+  const auto initial=v.ride->scene().pos;const auto phases=v.ride->scene().phase;stocks[trial]=census();
+  v.key(VK_F10,true);v.key('1',true);v.key(VK_F11,true);
+  bool same=v.ride->scene().pos.size()==initial.size()&&v.ride->scene().phase==phases;
+  if(same)for(size_t i=0;i<initial.size();++i){const auto a=initial[i],b=v.ride->scene().pos[i];same&=a.x==b.x&&a.y==b.y&&a.z==b.z;}
+  test(same&&v.ride->draft().runnelDepth==d.runnelDepth,"actual F10/F11 reconstructs matched V6 scene");
+  test(v.save(dir/(L"ready-"+std::to_wstring(trial)+L".bmp")),"actual ready plan capture");
+  v.key(VK_SPACE,true);
+  bool conserved=true;unsigned moving=0;const unsigned horizon=240;
+  for(unsigned i=0;i<horizon&&v.ride->frame().result==Result::Riding;++i){
+   // The same open-loop held-control sequence in all four trials. No board-state steering.
+   v.right=i>=60&&i<90;v.left=false;v.brake=i<45||(i>=100&&i<220);
+   v.flat=!v.right;v.straighten=v.flat;v.step();
+   const auto f=v.ride->frame();moving=std::max(moving,f.movingPowder);
+   conserved&=finite()&&census()==stocks[trial];
+   if(f.ticks%30==0){
+    Observation o;o.tick=f.ticks;
+    for(const auto& p:v.ride->particles())if(screefall::powderMaterial(p.material)&&p.velocity.x>.5f)
+     for(unsigned j=0;j<3;++j)if(std::abs(p.position.x-(4.f+3.f*j))<.4f){
+      auto& a=o.slices[j];++a.count;a.vz+=p.velocity.z;
+      const int bin=std::clamp(int(std::floor((p.position.z+2.f)/.8f)),0,4);++a.bin[bin];
+     }
+    observations[trial].push_back(o);
+    std::printf("MATCH trial=%u tick=%u board=%.4f/%.4f support=%.4f samples=%u carrierZ=%.4f moving=%u release=%u\n",trial,f.ticks,f.board.x,f.board.z,f.support,f.supportSamples,f.carrierZ,f.movingPowder,f.secondRelease);
+   }
+   if(f.ticks==180){v.camera=Camera::Plan;test(v.save(dir/(L"live-"+std::to_wstring(trial)+L".bmp")),"matched live plan capture");}
+  }
+  const auto f=v.ride->frame();
+  std::printf("END trial=%u tick=%u result=%d stock=%u/%u/%u moving=%u\n",trial,f.ticks,int(f.result),stocks[trial][0],stocks[trial][1],stocks[trial][2],moving);
+  test(conserved&&moving>100&&f.secondRelease,"finite native avalanche and per-material stock retained");
+ }
+ test(stocks[0]==stocks[1]&&stocks[0]==stocks[2]&&stocks[0]==stocks[3],"all four variants retain identical material census");
+ for(unsigned pair=0;pair<2;++pair){
+  const auto& a=observations[pair*2];const auto& b=observations[pair*2+1];unsigned count=0;bool changed=false;
+  for(size_t i=0;i<std::min(a.size(),b.size());++i){
+   if(a[i].tick!=b[i].tick)break;++count;
+   for(unsigned j=0;j<3;++j){const auto& u=a[i].slices[j];const auto& w=b[i].slices[j];
+    if(j>0&&u.count&&w.count&&(u.bin!=w.bin||std::abs(u.vz/u.count-w.vz/w.count)>.0001))changed=true;
+    auto log=[&](const char* mode,const Slice& s){std::printf("FLOW pair=%u %s tick=%u x=%u n=%u bins=%u/%u/%u/%u/%u meanVz=%.5f\n",pair,mode,a[i].tick,4+3*j,s.count,s.bin[0],s.bin[1],s.bin[2],s.bin[3],s.bin[4],s.count?s.vz/s.count:0.);};
+    log("depth",u);log("flat",w);
+   }
+  }
+  test(count==8,"all eight observations share the full 240-tick horizon");
+  test(changed,"observed changed native moving-powder distribution, not a claimed steering benefit");
+ }
+ // Independent practical route trial on the actual edited sample, not part of matched transport evidence.
+ for(unsigned trial=0;trial<2;++trial){
+  auto d=sample;if(trial)d.runnelDepth=0.f;
+  v.key('R',true);v.author(d);v.key(VK_SPACE,true);
+  unsigned dry=0,recovered=0;float maxCarrier=0;bool conserved=true;
+  for(unsigned i=0;i<1000&&v.ride->frame().result==Result::Riding;++i){
+   const auto f=v.ride->frame();const float target=f.board.x<2.25f?-1.65f:0.f,projected=f.board.z+.45f*f.lateral;
+   v.left=projected>target+.10f;v.right=projected<target-.10f;v.flat=!(v.left||v.right);v.straighten=v.flat;v.brake=f.board.x>2.25f&&f.board.x<3.65f&&i<320;v.step();
+   auto g=v.ride->frame();unsigned support=g.upperMovingSupport+g.lowerMovingSupport+g.gritMovingSupport;
+   if(!g.airborne&&g.planarSpeed>.35f){if(g.board.z<-.95f&&support<3)++dry;if(dry>=10&&g.board.z>-.6f&&support>=6&&g.carrierX>.1f)++recovered;}
+   maxCarrier=std::max(maxCarrier,g.carrierX);conserved&=finite()&&census()==stocks[0];
+  }
+  const auto f=v.ride->frame();
+  std::printf("ROUTE trial=%u tick=%u result=%d crossZ=%.4f dry=%u recovered=%u carrierX=%.4f surf=%u\n",trial,f.ticks,int(f.result),f.finishCrossingZ,dry,recovered,maxCarrier,v.surfTicks);
+  test(conserved,"independent recovery route retains finite native stock");
+  test(f.result==Result::Finished&&d.finishContains(f.finishCrossingZ)&&dry>=10&&recovered>=10,"independent route recovers moving support and passes the actual authored aperture");
+  v.camera=Camera::Plan;test(v.save(dir/(L"route-"+std::to_wstring(trial)+L".bmp")),"route endpoint capture");
+ }
+ std::printf("RUNNEL %u checks %u failures\n",n,bad);return bad?1:0;
+}
+
 int finishWitness(std::filesystem::path dir){
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,Profile::FlowCarve);
  v.coursePath=dir/L"finish.course";unsigned n=0,bad=0;
@@ -979,14 +1062,14 @@ LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
- std::wstring args=command;const bool finish=args.rfind(L"--finish-witness ",0)==0;const bool splitSill=args.rfind(L"--split-sill-witness ",0)==0;const bool reservoir=args.rfind(L"--reservoir-witness ",0)==0;const bool author=args.rfind(L"--author-witness ",0)==0;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=finish?L"--finish-witness ":splitSill?L"--split-sill-witness ":reservoir?L"--reservoir-witness ":author?L"--author-witness ":stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
+ std::wstring args=command;const bool runnel=args.rfind(L"--runnel-witness ",0)==0;const bool finish=args.rfind(L"--finish-witness ",0)==0;const bool splitSill=args.rfind(L"--split-sill-witness ",0)==0;const bool reservoir=args.rfind(L"--reservoir-witness ",0)==0;const bool author=args.rfind(L"--author-witness ",0)==0;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=runnel?L"--runnel-witness ":finish?L"--finish-witness ":splitSill?L"--split-sill-witness ":reservoir?L"--reservoir-witness ":author?L"--author-witness ":stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
  if(args.rfind(prefix,0)==0){setFatalQuiet(true);auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
   std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
-  return finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
+  return runnel?runnelWitness(path):finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;
  auto wnd=CreateWindowExW(0,wc.lpszClassName,L"SCREEFALL - Avalanche Surfing",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1120,760,nullptr,nullptr,inst,&v);
  if(!wnd)return 2;ShowWindow(wnd,show);SetTimer(wnd,1,12,nullptr);
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}return int(m.wParam);
-}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--finish-witness ")&&!std::wstring(command).starts_with(L"--split-sill-witness ")&&!std::wstring(command).starts_with(L"--reservoir-witness ")&&!std::wstring(command).starts_with(L"--author-witness ")&&!std::wstring(command).starts_with(L"--stock-witness ")&&!std::wstring(command).starts_with(L"--crown-witness ")&&!std::wstring(command).starts_with(L"--rift-witness ")&&!std::wstring(command).starts_with(L"--runners-witness ")&&!std::wstring(command).starts_with(L"--needle-witness ")&&!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness ")&&!std::wstring(command).starts_with(L"--carve-witness ")&&!std::wstring(command).starts_with(L"--xl-witness ")&&!std::wstring(command).starts_with(L"--skimmer-witness ")&&!std::wstring(command).starts_with(L"--skimmer-powder-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
+}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--runnel-witness ")&&!std::wstring(command).starts_with(L"--finish-witness ")&&!std::wstring(command).starts_with(L"--split-sill-witness ")&&!std::wstring(command).starts_with(L"--reservoir-witness ")&&!std::wstring(command).starts_with(L"--author-witness ")&&!std::wstring(command).starts_with(L"--stock-witness ")&&!std::wstring(command).starts_with(L"--crown-witness ")&&!std::wstring(command).starts_with(L"--rift-witness ")&&!std::wstring(command).starts_with(L"--runners-witness ")&&!std::wstring(command).starts_with(L"--needle-witness ")&&!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness ")&&!std::wstring(command).starts_with(L"--carve-witness ")&&!std::wstring(command).starts_with(L"--xl-witness ")&&!std::wstring(command).starts_with(L"--skimmer-witness ")&&!std::wstring(command).starts_with(L"--skimmer-powder-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}

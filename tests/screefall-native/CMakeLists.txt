@@ -81,3 +81,8 @@ if(WIN32)
 add_test(NAME native-finish-view COMMAND screefall-play --finish-witness "${CMAKE_CURRENT_BINARY_DIR}/finish-view-witness")
 set_tests_properties(native-finish-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-runnel-view COMMAND screefall-play --runnel-witness "${CMAKE_CURRENT_BINARY_DIR}/runnel-view-witness")
+set_tests_properties(native-runnel-view PROPERTIES LABELS GPU WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+endif()
