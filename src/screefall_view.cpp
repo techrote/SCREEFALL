@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <sstream>
+#include <vector>
 #include "screefall.h"
 #include "fatal.h"
 namespace {
@@ -24,17 +25,45 @@ struct View {
  std::filesystem::path coursePath=L"crown-authored.course";
  unsigned editField=0, courseSlot=0;
  std::wstring editStatus=L"";
- void author(screefall::CourseDraft d){
-  if(ride->frame().result!=Result::Ready){editStatus=L"Reset before editing";return;}
-  if(!d.valid()){editStatus=L"Edit outside safe bounds";return;}
+ std::vector<screefall::CourseDraft> undoDrafts,redoDrafts;
+ static constexpr unsigned historyLimit=24;
+ static constexpr std::array<unsigned,11> groupStarts{0,3,6,9,11,14,17,21,24,27,30};
+ static constexpr std::array<const wchar_t*,11> groupNames{L"Terrain A",L"Gate / start",L"Rock A",L"Stock",L"Terrain B",L"Rock B",L"Stock pads",L"Alternate line",L"Split sill",L"Finish",L"Runnel"};
+ unsigned editGroup() const {return unsigned(std::upper_bound(groupStarts.begin(),groupStarts.end(),editField)-groupStarts.begin()-1);}
+ void selectGroup(int delta){auto g=int(editGroup());g=(g+delta+int(groupStarts.size()))%int(groupStarts.size());editField=groupStarts[g];}
+ void clearHistory(){undoDrafts.clear();redoDrafts.clear();}
+ static bool sameDraft(const screefall::CourseDraft& a,const screefall::CourseDraft& b){
+  std::ostringstream x,y;return screefall::writeCourse(x,a)&&screefall::writeCourse(y,b)&&x.str()==y.str();
+ }
+ static void retain(std::vector<screefall::CourseDraft>& list,const screefall::CourseDraft& d){
+  if(list.size()==historyLimit)list.erase(list.begin());list.push_back(d);
+ }
+ bool author(screefall::CourseDraft d){
+  if(ride->frame().result!=Result::Ready){editStatus=L"Reset before editing";return false;}
+  if(!d.enabled||!d.valid()){editStatus=L"Edit outside safe bounds";return false;}
   if(ride->course()!=Course::CrownBasin){auto profile=ride->profile();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,profile,false,screefall::CrownStock{},d);}
-  else if(!ride->setDraft(d)){editStatus=L"Edit rejected";return;}
-  clear();fresh();paused=true;camera=Camera::Plan;editStatus=L"Draft rebuilt; Space to ride";
+  else if(!ride->setDraft(d)){editStatus=L"Edit rejected";return false;}
+  clear();fresh();paused=true;camera=Camera::Plan;editStatus=L"Draft rebuilt; Space to ride";return true;
+ }
+ bool revise(screefall::CourseDraft d){
+  if(ride->frame().result!=Result::Ready){editStatus=L"Reset before editing";return false;}
+  const auto previous=ride->draft();
+  if(!previous.enabled||!d.enabled||!d.valid()){editStatus=L"Edit outside safe bounds";return false;}
+  if(sameDraft(previous,d)){editStatus=L"No change";return false;}
+  if(!author(d))return false;
+  retain(undoDrafts,previous);redoDrafts.clear();return true;
+ }
+ void history(bool forward){
+  if(ride->frame().result!=Result::Ready||!ride->draft().enabled)return;
+  auto& from=forward?redoDrafts:undoDrafts;auto& to=forward?undoDrafts:redoDrafts;
+  if(from.empty()){editStatus=forward?L"Nothing to redo":L"Nothing to undo";return;}
+  const auto previous=ride->draft(),target=from.back();
+  if(author(target)){from.pop_back();retain(to,previous);editStatus=forward?L"Edit restored":L"Edit undone";}
  }
  void edit(int direction){
   auto d=ride->draft();if(!d.enabled)return;
   if(!screefall::editCourseField(d,editField,direction)){editStatus=L"Edit outside safe bounds";return;}
-  author(d);
+  revise(d);
  }
 
  unsigned powderTicks=0,surfTicks=0;
@@ -53,8 +82,15 @@ struct View {
   if(k=='Q')straighten=down;
   if(!down||repeat)return;
   if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();}else if(!paused)hop=true;}
-  if(k==VK_F8){if(ride->frame().result==Result::Ready){auto d=ride->draft();if(!d.enabled){d.enabled=true;if(ride->course()==Course::CrownBasin){d.west=ride->crownStock().west;d.east=ride->crownStock().east;}}author(d);}}
+  if(k==VK_F8){if(ride->frame().result==Result::Ready){auto d=ride->draft();if(!d.enabled){d.enabled=true;if(ride->course()==Course::CrownBasin){d.west=ride->crownStock().west;d.east=ride->crownStock().east;}if(author(d)){clearHistory();editField=0;}}else{clear();paused=true;camera=Camera::Plan;}}}
   if(k==VK_F9)editField=(editField+1)%screefall::crownEditFields;
+  if(ride->draft().enabled&&ride->frame().result==Result::Ready){
+   if(k==VK_OEM_4)editField=(editField+screefall::crownEditFields-1)%screefall::crownEditFields;
+   if(k==VK_PRIOR)selectGroup(-1);
+   if(k==VK_NEXT)selectGroup(1);
+   if(k==VK_BACK)history(false);
+   if(k==VK_RETURN)history(true);
+  }
   if(k==VK_OEM_PLUS||k==VK_ADD)edit(1);
   if(k==VK_OEM_MINUS||k==VK_SUBTRACT)edit(-1);
   if(k==VK_F12&&ride->frame().result==Result::Ready){courseSlot=(courseSlot+1)%3;editStatus=L"Selected slot "+std::to_wstring(courseSlot+1);}
@@ -62,7 +98,7 @@ struct View {
     editStatus=screefall::saveCourseFile(screefall::crownSlotPath(coursePath,courseSlot),ride->draft())?L"Saved selected slot":L"Save failed";
   }
   if(k==VK_F11&&ride->frame().result==Result::Ready){std::ifstream in(screefall::crownSlotPath(coursePath,courseSlot));screefall::CourseDraft d;
-    if(screefall::readCourse(in,d))author(d);else editStatus=L"Invalid or missing selected slot";
+    if(screefall::readCourse(in,d)){if(author(d)){clearHistory();editField=0;editStatus=L"Slot loaded; new edit history";}}else editStatus=L"Invalid or missing selected slot";
   }
   if(k=='P'){paused=!paused;clear();}
   if(k=='C')camera=Camera((int(camera)+1)%3);
@@ -70,12 +106,12 @@ struct View {
   if(k=='J'){clear();fresh();paused=false;camera=Camera::Overview;const auto p=ride->profile();ride->selectProfile(p==Profile::TwinRunner?Profile::DeepSled:p==Profile::DeepSled?Profile::FlowCarve:Profile::TwinRunner);}
   if(k=='M'){clear();fresh();paused=false;camera=Camera::Overview;ride->selectProfile(ride->profile()==Profile::Reference?Profile::FlowCarve:Profile::Reference);}
   if(k=='L'&&ride->draft().enabled&&ride->frame().result==Result::Ready){
-    auto d=ride->draft();if(d.toggleLaunch())author(d);else editStatus=L"Enable alternate launch in field 22";
+    auto d=ride->draft();if(d.toggleLaunch())revise(d);else editStatus=L"Enable alternate launch in field 22";
   }
   if(k=='L'&&!ride->draft().enabled&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){const auto profile=ride->profile();const bool other=!ride->shoulderStart();const auto stock=ride->crownStock();clear();fresh();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,profile,other,stock);}
-  if((k=='U'||k=='I')&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){auto stock=ride->crownStock();if(k=='U')stock.west=screefall::nextStockDepth(stock.west);else stock.east=screefall::nextStockDepth(stock.east);if(ride->setCrownStock(stock)){clear();fresh();}}
+  if((k=='U'||k=='I')&&ride->course()==Course::CrownBasin&&ride->frame().result==Result::Ready){auto stock=ride->crownStock();if(k=='U')stock.west=screefall::nextStockDepth(stock.west);else stock.east=screefall::nextStockDepth(stock.east);if(ride->draft().enabled){auto d=ride->draft();d.west=stock.west;d.east=stock.east;revise(d);}else if(ride->setCrownStock(stock)){clear();fresh();}}
   if(k=='R'){clear();fresh();paused=false;camera=Camera::Overview;ride->reset();}
-  if(k=='1'||k=='2'||k=='3'||k=='4'||k=='5'||k=='6'||k=='7'||k==VK_F7||k==VK_F6||k==VK_F5||k==VK_F4||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=(k=='7'||k==VK_F7)?Course::CrownBasin:(k=='6'||k==VK_F6)?Course::RiftCrossing:(k=='5'||k==VK_F5)?Course::BlackNeedle:(k=='4'||k==VK_F4)?Course::WhiteoutXL:(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();fresh();paused=false;camera=Camera::Overview;const auto profile=ride->profile();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c,profile);}
+  if(k=='1'||k=='2'||k=='3'||k=='4'||k=='5'||k=='6'||k=='7'||k==VK_F7||k==VK_F6||k==VK_F5||k==VK_F4||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=(k=='7'||k==VK_F7)?Course::CrownBasin:(k=='6'||k==VK_F6)?Course::RiftCrossing:(k=='5'||k==VK_F5)?Course::BlackNeedle:(k=='4'||k==VK_F4)?Course::WhiteoutXL:(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();fresh();clearHistory();editField=0;paused=false;camera=Camera::Overview;const auto profile=ride->profile();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c,profile);}
  }
  void step(){if(!paused){const bool riding=ride->frame().result==Result::Riding;
   ride->advance({float(right)-float(left),brake,hop,flat,straighten});hop=false;
@@ -231,13 +267,14 @@ struct View {
     const float values[]={d.hillX,d.hillZ,d.hillHeight,d.gateX,d.startX,d.startZ,d.hazardX,d.hazardZ,float(d.hazardRows),float(d.west),float(d.east),d.hill2X,d.hill2Z,d.hill2Height,d.hazard2X,d.hazard2Z,float(d.hazard2Rows),float(d.westPad.columns),float(d.westPad.first),float(d.eastPad.columns),float(d.eastPad.first),float(d.alternateEnabled),d.alternateX,d.alternateZ,float(d.splitGate),d.triggerX,float(d.triggerCount),float(d.finishEnabled),d.finishZ,d.finishHalfWidth,d.runnelX,d.runnelZ,d.runnelSweep,d.runnelHalfLength,d.runnelHalfWidth,d.runnelDepth};
     static_assert(sizeof(names)/sizeof(names[0])==screefall::crownEditFields);
     static_assert(sizeof(values)/sizeof(values[0])==screefall::crownEditFields);
-    fill({14,158,w-14,205},RGB(13,27,40));
+    fill({14,158,w-14,226},RGB(13,27,40));
     const bool ready=f.result==Result::Ready;
-    swprintf_s(stats,L"EDIT %u/%u | %ls = %.2f%ls",editField+1,screefall::crownEditFields,names[editField],values[editField],ready?L" | +/- | F9 next | F10 save / F11 load":L" | locked");label(20,160,stats,RGB(255,198,91));
+    swprintf_s(stats,L"EDIT %u/%u  %ls | %ls = %.2f%ls",editField+1,screefall::crownEditFields,groupNames[editGroup()],names[editField],values[editField],ready?L" | +/-":L" | locked");label(20,160,stats,RGB(255,198,91));
     if(d.splitGate){fill({14,135,w-14,158},RGB(13,27,40));swprintf_s(stats,L"EAST SILL %ls | moving west grains %u/%u",f.secondRelease?L"RELEASED":L"HELD",f.triggerStock,d.triggerCount);label(20,138,stats,RGB(255,198,91));}
     const std::wstring status=ready?editStatus+(d.alternateEnabled?L" | L switches":L""):
       (d.alternateEnabled?L"Draft locked | R reset, then L alternate":L"Draft locked | R reset");
     label(20,181,L"Slot "+std::to_wstring(courseSlot+1)+L" (F12) | "+(d.alternateSelected?L"ALT launch | ":L"PRIMARY launch | ")+status,RGB(167,208,226));
+    if(ready)label(20,202,L"PgUp/PgDn group | [ / F9 field | Backspace undo ("+std::to_wstring(undoDrafts.size())+L") | Enter redo ("+std::to_wstring(redoDrafts.size())+L") | F10/F11 save/load",RGB(167,208,226));
   }else if(!editStatus.empty()&&!crown){label(20,99,editStatus,RGB(255,198,91));}
   else if(crown){fill({14,135,600,158},RGB(13,27,40));const auto stock=ride->crownStock();swprintf_s(stats,L"STOCK LAB | U west %u rows / I east %u rows (READY) | L launch",stock.west,stock.east);label(20,138,stats,RGB(167,208,226));}
   if(carve){
@@ -485,6 +522,68 @@ int authorWitness(std::filesystem::path dir){
 // Focused native witness for the new persisted stock/launch editor; does not
 // require a scripted full descent, a score, or the previous recovery route.
 // Matched native shoulder input sequence, changing only the authored finish.
+
+
+int workshopHistoryWitness(std::filesystem::path dir){
+ View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);
+ v.coursePath=dir/L"history.course";unsigned n=0,bad=0;
+ auto check=[&](bool ok,const char* name){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",name);}};
+ auto equal=[&](const auto& positions,const auto& phases){
+  const auto& scene=v.ride->scene();if(scene.pos.size()!=positions.size()||scene.phase!=phases)return false;
+  for(size_t i=0;i<positions.size();++i){const auto a=positions[i],b=scene.pos[i];if(a.x!=b.x||a.y!=b.y||a.z!=b.z)return false;}return true;
+ };
+ v.key(VK_F8,true);
+ const auto initial=v.ride->scene().pos;const auto phase=v.ride->scene().phase;
+ check(v.ride->draft().enabled&&v.undoDrafts.empty(),"fresh draft begins without history");
+ v.key(VK_PRIOR,true);check(v.editField==30&&v.editGroup()==10,"previous group wraps to runnel");
+ v.key(VK_NEXT,true);check(v.editField==0,"next group wraps to terrain A");
+ v.key(VK_OEM_4,true);check(v.editField==35,"previous field wraps");
+ v.key(VK_OEM_PLUS,true);
+ const auto trench=v.ride->scene().pos;const auto trenchPhase=v.ride->scene().phase;
+ check(v.ride->draft().runnelDepth>.04f&&v.undoDrafts.size()==1&&!equal(initial,phase),"runnel edit changes real native bed");
+ v.key(VK_BACK,true);check(equal(initial,phase)&&v.redoDrafts.size()==1&&v.undoDrafts.empty(),"undo reconstructs original native bed exactly");
+ v.key(VK_F9,true);v.key(VK_PRIOR,true);v.key(VK_F9,true);
+ check(v.redoDrafts.size()==1,"field navigation preserves redo");
+ v.key(VK_RETURN,true);check(equal(trench,trenchPhase)&&v.undoDrafts.size()==1&&v.redoDrafts.empty(),"redo reconstructs actual edited bed exactly");
+ v.key(VK_BACK,true);
+ v.editField=35;v.key(VK_OEM_MINUS,true);
+ check(equal(initial,phase)&&v.redoDrafts.size()==1&&v.undoDrafts.empty(),"invalid negative cut keeps redo and native scene");
+ v.editField=21;v.key(VK_OEM_MINUS,true);
+ check(equal(initial,phase)&&v.redoDrafts.size()==1&&v.undoDrafts.empty(),"no-op already-disabled flag retains redo");
+ v.key(VK_F12,true);v.key(VK_F11,true);
+ check(equal(initial,phase)&&v.redoDrafts.size()==1&&v.undoDrafts.empty(),"missing slot refusal retains redo");
+ v.key(VK_F12,true);v.key(VK_F12,true);
+ v.key(VK_F8,true);check(v.redoDrafts.size()==1,"reopening Plan preserves history");
+ v.key('U',true);check(v.ride->draft().west==18&&v.redoDrafts.empty()&&v.undoDrafts.size()==1&&v.ride->frame().snowCount==32*19*31,"new actual stock edit invalidates old redo");
+ const auto stock=v.ride->scene().pos;const auto stockPhase=v.ride->scene().phase;
+ v.key(VK_BACK,true);check(equal(initial,phase),"undo stock uses exact real original census");
+ v.key(VK_RETURN,true);check(equal(stock,stockPhase),"redo stock restores actual finite grains");
+ v.key(VK_F10,true);
+ v.key(VK_SPACE,true);v.step();const auto live=v.ride->frame();
+ v.key(VK_BACK,true);v.key(VK_RETURN,true);v.key(VK_OEM_MINUS,true);v.key('L',true);
+ check(v.ride->frame().ticks==live.ticks&&v.ride->frame().result==Result::Riding&&v.ride->draft().west==18&&v.undoDrafts.size()==1,"live edits and undo refused");
+ v.key('R',true);check(v.ride->frame().ticks==0&&v.undoDrafts.size()==1&&equal(stock,stockPhase),"R retries same authored geometry with history");
+ v.key(VK_BACK,true);check(equal(initial,phase),"after reset editing remains reversible");
+ v.key(VK_F11,true);check(equal(stock,stockPhase)&&v.undoDrafts.empty()&&v.redoDrafts.empty(),"load exact slot starts new history");
+ v.key(VK_BACK,true);check(equal(stock,stockPhase),"undo cannot cross loaded-slot boundary");
+ v.editField=21;v.key(VK_OEM_PLUS,true);
+ v.key('L',true);const auto alt=v.ride->scene().pos;const auto altPhase=v.ride->scene().phase;
+ check(v.ride->draft().alternateSelected&&v.ride->frame().board.x==v.ride->draft().alternateX&&v.undoDrafts.size()==2,"alternate launch uses actual selected board origin");
+ v.key(VK_BACK,true);check(!v.ride->draft().alternateSelected&&v.ride->frame().board.x==v.ride->draft().startX,"undo launch returns physical board");
+ v.key(VK_RETURN,true);check(equal(alt,altPhase)&&v.ride->draft().alternateSelected,"redo actual alternate board geometry");
+ v.key(VK_BACK,true);v.key(VK_BACK,true);check(equal(stock,stockPhase)&&!v.ride->draft().alternateEnabled,"undo enabling alternate restores original native scene");
+ v.editField=2;
+ for(unsigned i=0;i<26;++i)v.key(i%2==0?VK_OEM_PLUS:VK_OEM_MINUS,true);
+ check(v.undoDrafts.size()==v.historyLimit&&v.redoDrafts.empty()&&equal(stock,stockPhase),"24-entry cap preserves latest authored geometry");
+ for(unsigned i=0;i<24;++i)v.key(VK_BACK,true);
+ check(v.undoDrafts.empty()&&v.redoDrafts.size()==v.historyLimit&&equal(stock,stockPhase),"all retained entries reversible, cap drops only oldest snapshots");
+ v.key(VK_BACK,true);check(equal(stock,stockPhase)&&v.redoDrafts.size()==v.historyLimit,"empty undo does not consume redo");
+ v.key(VK_RETURN,true);check(v.ride->draft().hillHeight>.04f&&!equal(stock,stockPhase),"redo across bounded history reconstructs actual terrain");
+ v.key('1',true);check(!v.ride->draft().enabled&&v.undoDrafts.empty()&&v.redoDrafts.empty(),"built-in selection resets authoring history");
+ v.key(VK_F11,true);check(equal(stock,stockPhase),"reload after canonical switch exact");
+ check(v.save(dir/L"editor-history.bmp"),"native offscreen editor drawing");
+ std::printf("WORKSHOP HISTORY %u checks %u failed\n",n,bad);return bad?1:0;
+}
 
 int runnelWitness(std::filesystem::path dir){
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::CrownBasin,Profile::FlowCarve);
@@ -1062,10 +1161,10 @@ LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
- std::wstring args=command;const bool runnel=args.rfind(L"--runnel-witness ",0)==0;const bool finish=args.rfind(L"--finish-witness ",0)==0;const bool splitSill=args.rfind(L"--split-sill-witness ",0)==0;const bool reservoir=args.rfind(L"--reservoir-witness ",0)==0;const bool author=args.rfind(L"--author-witness ",0)==0;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=runnel?L"--runnel-witness ":finish?L"--finish-witness ":splitSill?L"--split-sill-witness ":reservoir?L"--reservoir-witness ":author?L"--author-witness ":stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
+ std::wstring args=command;const bool workshopHistory=args.rfind(L"--workshop-history-witness ",0)==0;const bool runnel=args.rfind(L"--runnel-witness ",0)==0;const bool finish=args.rfind(L"--finish-witness ",0)==0;const bool splitSill=args.rfind(L"--split-sill-witness ",0)==0;const bool reservoir=args.rfind(L"--reservoir-witness ",0)==0;const bool author=args.rfind(L"--author-witness ",0)==0;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=workshopHistory?L"--workshop-history-witness ":runnel?L"--runnel-witness ":finish?L"--finish-witness ":splitSill?L"--split-sill-witness ":reservoir?L"--reservoir-witness ":author?L"--author-witness ":stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
  if(args.rfind(prefix,0)==0){setFatalQuiet(true);auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
   std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
-  return runnel?runnelWitness(path):finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
+  return workshopHistory?workshopHistoryWitness(path):runnel?runnelWitness(path):finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;
