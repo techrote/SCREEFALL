@@ -20,6 +20,7 @@
 #include "screefall.h"
 #include "screefall_passport.h"
 #include "screefall_retry_trail.h"
+#include "screefall_ride_hud.h"
 #include "screefall_grand_transfer.h"
 #include "fatal.h"
 namespace {
@@ -53,6 +54,7 @@ struct View {
  screefall::RetryTrail retryTrail;
  screefall::GrandTransfer grandTransfer;
  bool showRetryTrail=false;
+ bool detailedHud=false;
  std::filesystem::path coursePath=L"crown-authored.course";
  unsigned editField=0, courseSlot=0;
  std::wstring editStatus=L"";
@@ -195,6 +197,7 @@ struct View {
   if(k=='E')brace=down;
   if(!down||repeat)return;
   if(k=='G'){showRetryTrail=!showRetryTrail;return;}
+  if(k=='H'){detailedHud=!detailedHud;return;}
   if(k=='B'&&ride->frame().result!=Result::Riding){ledgerOpen=!ledgerOpen;clear();return;}
   if(ledgerOpen){ledgerOpen=false;clear();}
   if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();retryTrail.observe(ride->frame(),false);}else if(!paused)hop=true;}
@@ -451,20 +454,50 @@ struct View {
   POINT triangle[3]={{rider.x-6,rider.y-marker-5},{rider.x+6,rider.y-marker-5},{rider.x,rider.y-marker+4}};
   auto b=CreateSolidBrush(RGB(255,191,76));auto prev=SelectObject(dc,b);auto pen=SelectObject(dc,GetStockObject(NULL_PEN));Polygon(dc,triangle,3);SelectObject(dc,pen);SelectObject(dc,prev);DeleteObject(b);
   // Compact header, telemetry, objective and relative avalanche frontier. Units reflect real sampled state.
-  fill({0,0,w,94},RGB(12,24,34));fill({0,h-180,w,h},RGB(14,28,40));
+  const bool compact=screefall::compactRideMode(detailedHud,ride->draft().enabled,ledgerOpen);
+  if(!compact){fill({0,0,w,94},RGB(12,24,34));fill({0,h-180,w,h},RGB(14,28,40));}
   SetBkMode(dc,TRANSPARENT);
   auto font=CreateFontW(26,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
   auto small=CreateFontW(17,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
   auto oldFont=SelectObject(dc,font);
   auto label=[&](int x,int y,const std::wstring& s,COLORREF color){SetTextColor(dc,color);TextOutW(dc,x,y,s.c_str(),int(s.size()));};
   const wchar_t* state=paused?L"PAUSED":f.result==Result::Ready?L"READY / DROP IN":f.result==Result::Finished?L"FINISH / R TO RIDE AGAIN":f.result==Result::MissedFinish?L"MISSED FINISH / R TO RETRY":f.result==Result::Wipeout?L"WIPEOUT / R TO RETRY":f.airborne?L"AIRBORNE":L"RIDING";
+  wchar_t stats[256];
+  if(compact){
+   const wchar_t* courseName=grand?L"WHITEOUT GRAND":crown?L"CROWN BASIN":rift?L"RIFT CROSSING":needle?L"BLACK NEEDLE":xl?L"WHITEOUT XL":whiteout?L"WHITEOUT CASCADE":ridge?L"RIDGE CHUTE":L"SLATE BOWL";
+   const wchar_t* rig=twin?L"Twin Runner":sled?L"Deep Sled":skim?L"Skimmer":carve?L"Flow Carve":L"Reference";
+   screefall::RideHudLines lines;
+   lines.course=std::wstring(courseName)+L" / "+rig;lines.state=state;
+   lines.stateColor=f.result==Result::Wipeout||f.result==Result::MissedFinish?RGB(255,111,80):RGB(255,195,110);
+   lines.controls=carve?L"A/D carve | S brake | Space drop/hop | W flat | Q straighten | E brace":L"A/D lean | S brake | Space drop/hop";
+   lines.navigation=L"1-8 courses | M/K/J rig | C camera | P pause | H details | B records";
+   lines.primary=paused?L"Paused | P resume":f.result==Result::Ready?L"Ride the moving snow, then finish intact | Space to drop":
+      f.result==Result::Finished?std::wstring(medalName(earned))+L" FINISH | R ride again":recoveryMessage();
+   lines.primaryColor=flowLost||f.lossCause!=screefall::LossCause::None?RGB(255,170,92):RGB(113,233,218);
+   if(f.result==Result::Ready){
+     lines.secondary=std::wstring(canonical()?L"Ranked ride":L"Free ride")+L" | Gold: 1.5s surf, 0.75s uninterrupted"+((crown||grand)?L" | L launch":L"");
+   }else if(f.result==Result::Finished){
+     swprintf_s(stats,L"%.2fs | Surf %.2fs / best chain %.2fs | %ls",f.ticks/60.f,surfTicks/60.f,longest/60.f,canonical()?L"ranked":L"free ride");lines.secondary=stats;
+   }else{
+     swprintf_s(stats,L"%.1f m/s | surf %.2fs | chain %.2fs",carve?f.planarSpeed:f.speed,surfTicks/60.f,streak/60.f);lines.secondary=stats;
+   }
+   if(grand){
+     using Stage=screefall::GrandTransferStage;const auto stage=grandTransfer.stage();
+     const wchar_t* next=stage==Stage::White?L"ride white powder":stage==Stage::Hop?L"hop the middle crest":stage==Stage::Blue?L"land and reconnect to blue":stage==Stage::Gold?L"ride golden powder":stage==Stage::Finish?L"finish intact":stage==Stage::Complete?L"COMPLETE":L"retry";
+     lines.trail=std::wstring(L"Optional Triple Transfer: ")+next;
+   }else if(showRetryTrail||retryTrail.available())lines.trail=showRetryTrail?L"G hide previous line | grey firm / teal flow / violet air":L"G show previous line | actual last ride";
+   else lines.trail=L"R retry | F8 edit / F11 load while ready";
+   if(retryTrail.available()&&grand)lines.trail+=showRetryTrail?L" | G hide line":L" | G last line";
+   screefall::drawCompactRideHud(dc,w,h,font,small,lines);
+   SelectObject(dc,small);
+  }else{
   label(20,10,grand?L"SCREEFALL  /  WHITEOUT GRAND":crown?L"SCREEFALL  /  CROWN BASIN":rift?L"SCREEFALL  /  RIFT CROSSING":needle?L"SCREEFALL  /  BLACK NEEDLE":xl?L"SCREEFALL  /  WHITEOUT XL":whiteout?L"SCREEFALL  /  WHITEOUT CASCADE":ridge?L"SCREEFALL  /  RIDGE CHUTE":L"SCREEFALL  /  SLATE BOWL",RGB(232,244,252));
   label(std::max(420,w-385),10,state,f.result==Result::Wipeout?RGB(255,111,80):RGB(255,195,110));
   SelectObject(dc,small);
   label(20,46,twin?L"TWIN RUNNER | A/D rail carve, W slip, Q straighten, S brake, E brace, Space drop/hop":sled?L"DEEP SLED | A/D wide carve, W slip, Q straighten, S brake, E brace, Space drop/hop":skim?L"SKIMMER | A/D turn, W slip, Q straighten, S brake, E brace, Space bigger hop":carve?L"FLOW CARVE  |  A/D turn, W flat edge, Q straighten, S brake, E brace, Space drop/hop":L"REFERENCE  |  A/D lean, S brake, Space drop/hop",RGB(167,208,226));
-  label(std::max(20,w-265),69,L"M/K/J rig  |  B records",RGB(255,198,91));
+  label(std::max(20,w-265),69,L"M/K/J rig  |  B records  |  H compact",RGB(255,198,91));
   label(20,69,L"1 Slate / 2 Ridge / 3 Whiteout / 4 XL / 5 Needle / 6 Rift / 7 Crown / 8 Grand   F8 edit / F11 load",RGB(118,163,188));
-  wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
+  swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
        carve?f.planarSpeed:f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
   label(20,h-147,stats,RGB(221,237,242));
   if(canonical()){const auto& r=record();swprintf_s(stats,L"CHALLENGE %ls | %u finishes | PB %.2fs / surf %.2fs / chain %.2fs",medalName(r.medal),r.finishes,r.fastest/60.f,r.bestSurf/60.f,r.bestStreak/60.f);}
@@ -529,6 +562,7 @@ struct View {
    fill({0,h-202,w,h-180},RGB(14,28,40));
    label(20,h-200,msg+L" | G hide",RGB(180,190,208));
   }else if(retryTrail.available()){fill({0,h-202,w,h-180},RGB(14,28,40));label(20,h-200,L"G show previous line | actual last ride, not a forecast",RGB(180,190,208));}
+  }
   const int bar0=20,bar1=std::max(21,w-20),y=h-23;
   fill({bar0,y,bar1,y+7},RGB(39,62,77));
   auto pos=[&](float x){return bar0+int((bar1-bar0)*std::clamp((x-leftBound)/(finish-leftBound),0.f,1.f));};
@@ -539,7 +573,8 @@ struct View {
   if(whiteout){fill({pos(.35f)-1,y-4,pos(.35f)+2,y+11},f.secondRelease?RGB(98,143,151):RGB(255,198,90));
    fill({pos(3.6f)-1,y-2,pos(3.6f)+2,y+9},RGB(113,233,218));}
   fill({pos(f.board.x)-3,y-4,pos(f.board.x)+4,y+11},RGB(255,187,63));
-  swprintf_s(stats,(grand||whiteout||needle||rift||crown)?L"Powder downstream of upper gate: %u / %u   |   %0.1f s   |   score %u":L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
+  if(compact)swprintf_s(stats,L"%.1fs | score %u | amber board / blue snow",f.ticks/60.f,unsigned(f.score*100));
+  else swprintf_s(stats,(grand||whiteout||needle||rift||crown)?L"Powder downstream of upper gate: %u / %u   |   %0.1f s   |   score %u":L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
   label(20,h-42,stats,RGB(157,199,220));
   if(ledgerOpen){
    fill({10,94,w-10,h-15},RGB(11,25,37));
