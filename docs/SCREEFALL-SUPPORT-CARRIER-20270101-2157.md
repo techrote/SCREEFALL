@@ -1,0 +1,15 @@
+# Modern ride: carry from the snow touching the board
+
+Exact parent `0957c92a3318c65b37f5b8e3d40fab06970dc80a`. Previously the surrounding snow-cloud velocity was used as the modern horizontal carrier as soon as six underside grains had been accepted, even when the grains in the overhead and lateral cloud travelled in a different direction. This could make the board feel as if it were being carried by the spray rather than its local bed.
+
+The four modern rigs now average finite horizontal velocities from precisely the same geometry-accepted underside grains used by native support sampling. Six accepted velocity samples remain necessary. There is no new impulse, no new collision, no new energy injection on hops, no changed footprint, support height estimate, edge response, stock, route, score, historic broad-cloud surf clock, Reference movement or landing classification. Existing nearby snow-density confidence, bite, and damping are retained; a coherent moving bed can carry the board in the same bounded way, but its direction does not come from an unrelated surrounding cloud. The broad observation remains available for diagnostics and legacy Reference movement. No actual force/torque integration is claimed.
+
+Native Windows MSVC19.44 CPU test 7/7, exit 0: threshold, nonfinite exclusion, known accepted-flow mean, matched opposing-cloud direction, gradual bounded entrainment, departure preserving velocity, no carrier for insufficient support. These are explicit controller arithmetic fixtures, not new avalanche observations. Both updated production core and full actual Win32 viewer compiled and linked to the exact retained CUDA solver archive. An independent, separately registered native witness also compiled and linked. That witness uses ordinary Grand FlowCarve drop, brake then hop, independently re-reads each preceding actual particle snapshot for accepted underside velocity and compares the next-tick carrier to the observed bed; it requires genuine moving-support, opposing/different cloud, unsupported, and airborne intervals. It has NOT RUN: shared DevRig desktop remained occupied with 2199MiB GPU memory; no lease attempt, no CUDA launch, no native ride, visual, owner acceptance or speed claim. The narrow correction is a draft candidate, not a qualified replacement. Next GPU wake must execute that exact witness and one directly affected native route before admission, without replaying unrelated courses. If native progression regresses, retain previous control behavior until corrected.
+
+Evidence (SHA256):
+- build.log: `4745ad06114f32acec31e078b08f0c807f88e6b1e98df18c56d3c40c410c0bb1`
+- support-velocity.exe: `c2e2e543bb844e6f2cdf8cc902c9ac50a9e230d0e7021a9351c4617962300e62`
+- support-witness.exe: `729ce998d4987130044b6ad5f3927f36d70230af9860c66f95429c12d82b7596`
+- support-view.exe: `149080df98c450824f4df0c25e734c813bd31b02515d5ad98ca72ce5b62788bd`
+- support-core.obj: `898cedcf42da5268c12fc60ec9d666969669f36804fa655e5b7f0c554c394fc9`
+- retained_solver_archive_sha256: `62fed8198269cc4ba1258b1d00452910334650942f4b38fdb5c137fb747dab33`

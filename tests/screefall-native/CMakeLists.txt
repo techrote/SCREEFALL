@@ -161,3 +161,12 @@ target_link_libraries(screefall-ride-hud-test PRIVATE gdi32 user32)
 add_test(NAME compact-ride-hud-cpu COMMAND screefall-ride-hud-test)
 set_tests_properties(compact-ride-hud-cpu PROPERTIES LABELS CPU)
 endif()
+
+# Support-local motion correction: host arithmetic and separately native ride witness.
+add_executable(screefall-support-velocity-test ${SRC}/screefall_support_velocity_test.cpp)
+add_test(NAME support-velocity-cpu COMMAND screefall-support-velocity-test)
+set_tests_properties(support-velocity-cpu PROPERTIES LABELS CPU)
+add_executable(screefall-support-carrier-witness ${SRC}/screefall_support_carrier_witness.cpp)
+target_link_libraries(screefall-support-carrier-witness PRIVATE screefall-core)
+add_test(NAME native-support-carrier COMMAND screefall-support-carrier-witness)
+set_tests_properties(native-support-carrier PROPERTIES LABELS GPU)

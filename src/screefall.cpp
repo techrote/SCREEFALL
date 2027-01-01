@@ -384,7 +384,7 @@ void Ride::drop(){if(f_.result==Result::Ready)f_.result=Result::Riding;}
 void Ride::sample(){
     f_.snowCount=f_.snowPast=f_.movingPowder=f_.triggerStock=0;float total=0,vx=0,vz=0;unsigned near=0;
     f_.sampledTotal=unsigned(particles_.size());f_.authoredPinned=authoredPinned_;f_.authoredFree=unsigned(scene_.pos.size())-authoredPinned_;
-    std::vector<float> supports;
+    std::vector<float> supports; SupportVelocity supportVelocity;
     f_.leftSupport=f_.rightSupport=0;f_.upperMovingSupport=f_.lowerMovingSupport=f_.gritMovingSupport=0;f_.supportGrip=1.f;
     const bool broad=broadFootprint(profile_);
     const float ground=this->ground(f_.board.x,f_.board.z);
@@ -405,7 +405,7 @@ void Ride::sample(){
             ++near;vx+=p.velocity.x;vz+=p.velocity.z;
         }
         auto supportObserved=[&](float height){
-            supports.push_back(height);
+            supports.push_back(height); supportVelocity.add(p.velocity.x,p.velocity.z);
             if((course_==Course::WhiteoutGrand||course_==Course::RiftCrossing||course_==Course::CrownBasin) && p.velocity.x>.5f){
                 if(p.material==snow)++f_.upperMovingSupport;else if(p.material==riftLower) ++f_.lowerMovingSupport;else ++f_.gritMovingSupport;
             }
@@ -425,6 +425,7 @@ void Ride::sample(){
     f_.snowTravel=total/std::max(1u,f_.snowCount)-startMean_;
     f_.localSnow=float(near);
     f_.flow=near?vx/near:0;f_.drift=near?vz/near:0;
+    f_.supportFlow=supportVelocity.meanX();f_.supportDrift=supportVelocity.meanZ();f_.carrierSamples=supportVelocity.count;
     // Use a bounded upper quartile, not a single stray ballistic grain.
     f_.support=0;f_.supportSamples=unsigned(supports.size());
     if(profile_==Profile::TwinRunner)f_.supportGrip=runnerGrip(f_.leftSupport,f_.rightSupport);
@@ -461,8 +462,8 @@ void Ride::advance(Input input){
         }else{
             const float bite=((ice?.68f:scree?1.05f:1.f)-.42f*powder)*(feedback_&&profile_==Profile::TwinRunner?f_.supportGrip:1.f);
             const CarveSurface surface{!f_.airborne,grade,gradeZ,powder,
-                feedback_?f_.flow:0.f,feedback_?f_.drift:0.f,bite,
-                feedback_?f_.supportSamples:0u};
+                feedback_?f_.supportFlow:0.f,feedback_?f_.supportDrift:0.f,bite,
+                feedback_?f_.carrierSamples:0u};
             carve_=advanceCarve(carve_,surface,{input.steer,input.brake,input.flat,input.straighten,input.brace},tuningFor(profile_));
             // Integrate world velocity once; yaw is independent of the camera.
             f_.speed=carve_.x;f_.lateral=carve_.z;f_.heading=carve_.heading;

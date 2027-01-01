@@ -23,6 +23,8 @@ struct Frame {
     float planarSpeed=0, heading=0, slip=0, carrierX=0, carrierZ=0;
     unsigned leftSupport=0,rightSupport=0; float supportGrip=1.f;
     unsigned supportSamples=0, movingPowder=0, sampledTotal=0, authoredFree=0, authoredPinned=0;
+    // Local underside velocity is distinct from the broad surrounding snow cloud.
+    float supportFlow=0,supportDrift=0; unsigned carrierSamples=0;
     unsigned solverAwake=0, solverSubsteps=0;
     float stepCallMs=0, snapshotMs=0, sampleMs=0, solverGpuMs=0;
     bool solverStatsAvailable=false;

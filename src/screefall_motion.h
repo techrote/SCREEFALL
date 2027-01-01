@@ -10,6 +10,16 @@ enum class Profile { Reference, FlowCarve, Skimmer, TwinRunner, DeepSled };
 struct CarveMotion {
     float x=0, z=0, heading=0, slip=0, carrierX=0, carrierZ=0;
 };
+// Accumulate only finite samples from the actual accepted support footprint.
+struct SupportVelocity {
+    float x=0,z=0; unsigned count=0;
+    void add(float vx,float vz) {
+        if(!std::isfinite(vx)||!std::isfinite(vz))return;
+        x+=vx;z+=vz;++count;
+    }
+    float meanX() const {return count>=6?x/count:0.f;}
+    float meanZ() const {return count>=6?z/count:0.f;}
+};
 struct CarveSurface {
     bool grounded=true;
     float gradeX=0, gradeZ=0, powder=0, flowX=0, flowZ=0, bite=1;
