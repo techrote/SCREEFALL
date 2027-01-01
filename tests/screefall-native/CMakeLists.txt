@@ -135,3 +135,12 @@ if(WIN32)
 add_test(NAME native-stamp-view COMMAND screefall-play --stamp-witness "${CMAKE_CURRENT_BINARY_DIR}/stamp-view-witness")
 set_tests_properties(native-stamp-view PROPERTIES LABELS GPU)
 endif()
+
+add_executable(screefall-passport-test ${SRC}/screefall_passport_test.cpp)
+add_test(NAME grand-passport-cpu COMMAND screefall-passport-test)
+set_tests_properties(grand-passport-cpu PROPERTIES LABELS CPU)
+
+if(WIN32)
+add_test(NAME passport-file-view COMMAND screefall-play --passport-file-witness "${CMAKE_CURRENT_BINARY_DIR}/passport-file-witness")
+set_tests_properties(passport-file-view PROPERTIES LABELS CPU)
+endif()

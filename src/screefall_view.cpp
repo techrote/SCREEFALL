@@ -18,6 +18,7 @@
 #include "screefall_footprint.h"
 #include "screefall_stamp.h"
 #include "screefall.h"
+#include "screefall_passport.h"
 #include "fatal.h"
 namespace {
 using screefall::Result;
@@ -91,40 +92,13 @@ struct View {
   revise(d);
  }
 
- struct Challenge {
-  unsigned finishes=0,fastest=0,bestSurf=0,bestStreak=0,medal=0;
-  bool operator==(const Challenge&) const=default;
- };
- using Ledger=std::array<std::array<Challenge,5>,7>;
- static_assert(unsigned(Course::CrownBasin)==6&&unsigned(Profile::DeepSled)==4,"Bump passport schema when stock identity changes");
+ using Challenge=screefall::PassportRecord;
+ using Ledger=screefall::Passport;
+ static_assert(unsigned(Course::CrownBasin)==6&&unsigned(Course::WhiteoutGrand)==screefall::passportCourses-1&&unsigned(Profile::DeepSled)==screefall::passportProfiles-1,"Bump passport schema when stock identity changes");
  std::filesystem::path ledgerPath;
  std::wstring ledgerStatus=L"Session-only records";
  bool ledgerBlocked=false,ledgerOpen=false;
- static bool validRecord(const Challenge& r){
-  if(!r.finishes)return r.fastest==0&&r.bestSurf==0&&r.bestStreak==0&&r.medal==0;
-  return r.fastest>0&&r.medal>=1&&r.medal<=3&&r.bestStreak<=r.bestSurf&&
-   (r.medal>=2?r.bestSurf>=20:r.bestSurf<20)&&
-   (r.medal!=3||(r.bestSurf>=90&&r.bestStreak>=45));
- }
- static bool readNumber(std::istream& in,unsigned& out){
-  std::string token;if(!(in>>token)||token.empty())return false;
-  auto v=std::from_chars(token.data(),token.data()+token.size(),out);
-  return v.ec==std::errc{}&&v.ptr==token.data()+token.size();
- }
- static bool readLedger(std::istream& in,Ledger& dst){
-  std::string magic;unsigned version=0;
-  if(!(in>>magic)||magic!="SCREEFALL-PB"||!readNumber(in,version)||version!=1)return false;
-  Ledger candidate{};
-  // Version 1: seven stock courses, five profiles in their original enum order.
-  for(unsigned c=0;c<candidate.size();++c)for(unsigned p=0;p<candidate[c].size();++p){
-   unsigned course=0,profile=0;auto& r=candidate[c][p];
-   if(!readNumber(in,course)||!readNumber(in,profile)||course!=c||profile!=p||
-      !readNumber(in,r.finishes)||!readNumber(in,r.fastest)||!readNumber(in,r.bestSurf)||
-      !readNumber(in,r.bestStreak)||!readNumber(in,r.medal)||!validRecord(r))return false;
-  }
-  in>>std::ws;if(!in.eof()||in.bad())return false;
-  dst=candidate;return true;
- }
+ static bool readLedger(std::istream& in,Ledger& dst){return screefall::readPassport(in,dst);}
  bool loadLedger(const std::filesystem::path& path){
   ledgerPath=path;ledgerBlocked=false;
   std::error_code ec;const bool exists=std::filesystem::exists(path,ec);
@@ -139,12 +113,9 @@ struct View {
   {
    std::ofstream out(tmp,std::ios::trunc);
    if(out){
-    out<<"SCREEFALL-PB 1\n";
-    for(unsigned c=0;c<challenge.size();++c)for(unsigned p=0;p<challenge[c].size();++p){
-     const auto& r=challenge[c][p];out<<c<<' '<<p<<' '<<r.finishes<<' '<<r.fastest<<' '<<r.bestSurf<<' '<<r.bestStreak<<' '<<r.medal<<'\n';
-    }
+    const bool written=screefall::writePassport(out,challenge);
     out.close();
-    if(out&&MoveFileExW(tmp.c_str(),ledgerPath.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+    if(written&&out&&MoveFileExW(tmp.c_str(),ledgerPath.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
      ledgerStatus=L"Local records saved";return true;
     }
    }
@@ -193,16 +164,14 @@ struct View {
    if(h.dz>.22f)m+=L" / right";else if(h.dz<-.22f)m+=L" / left";
    return m;
  }
- bool canonical()const{const auto stock=ride->crownStock();return ride->course()!=Course::WhiteoutGrand&&!ride->draft().enabled&&!ride->shoulderStart()&&(ride->course()!=Course::CrownBasin||(stock.west==13&&stock.east==13));}
+ bool canonical()const{const auto stock=ride->crownStock();return screefall::canonicalPassport(unsigned(ride->course()),ride->draft().enabled,ride->shoulderStart(),stock.west,stock.east);}
  Challenge& record(){return challenge.at(unsigned(ride->course())).at(unsigned(ride->profile()));}
  const Challenge& record()const{return challenge.at(unsigned(ride->course())).at(unsigned(ride->profile()));}
- static unsigned medalFor(unsigned surf,unsigned chain){return surf>=90&&chain>=45?3:surf>=20?2:1;}
+ static unsigned medalFor(unsigned surf,unsigned chain){return screefall::passportMedal(surf,chain);}
  static const wchar_t* medalName(unsigned m){return m==3?L"GOLD":m==2?L"SILVER":m==1?L"BRONZE":L"UNRANKED";}
  void finishRun(){
   earned=medalFor(surfTicks,longest);if(!canonical())return;
-  auto& r=record();const auto ticks=ride->frame().ticks;
-  if(r.finishes<std::numeric_limits<unsigned>::max())++r.finishes;if(!r.fastest||ticks<r.fastest)r.fastest=ticks;
-  r.bestSurf=std::max(r.bestSurf,surfTicks);r.bestStreak=std::max(r.bestStreak,longest);r.medal=std::max(r.medal,earned);
+  if(!screefall::recordPassportFinish(record(),ride->frame().ticks,surfTicks,longest))return;
   if(!ledgerPath.empty()&&!ledgerBlocked)saveLedger();
  }
  void fresh(){powderTicks=surfTicks=streak=longest=earned=0;dryRun=wetRun=rejoins=0;hasSurf=flowLost=false;}
@@ -523,11 +492,11 @@ struct View {
    fill({10,94,w-10,h-15},RGB(11,25,37));
    SelectObject(dc,font);label(22,108,L"PERSONAL MOUNTAIN PASSPORT",RGB(232,244,252));
    SelectObject(dc,small);label(22,143,ledgerStatus+L" | Highest medal / independent fastest finish",RGB(167,208,226));
-   const wchar_t* courseNames[]={L"Slate",L"Ridge",L"Whiteout",L"Whiteout XL",L"Needle",L"Rift",L"Crown"};
+   const wchar_t* courseNames[]={L"Slate",L"Ridge",L"Whiteout",L"Whiteout XL",L"Needle",L"Rift",L"Crown",L"Grand"};
    const wchar_t* profiles[]={L"Reference",L"Flow Carve",L"Skimmer",L"Twin",L"Deep Sled"};
-   const int left=std::min(155,std::max(78,w/5)),col=std::max(1,(w-left-22)/5),row=std::max(16,std::min(52,(h-243)/7));
+   const int left=std::min(155,std::max(78,w/5)),col=std::max(1,(w-left-22)/5),row=std::max(14,std::min(52,(h-280)/int(screefall::passportCourses)));
    for(unsigned p=0;p<5;++p)label(left+int(p)*col+4,175,profiles[p],RGB(118,163,188));
-   for(unsigned c=0;c<7;++c){
+   for(unsigned c=0;c<challenge.size();++c){
     const int y=200+int(c)*row;
     if(c==unsigned(ride->course()))fill({18,y,w-18,y+row-2},RGB(27,50,64));
     label(22,y+3,courseNames[c],RGB(232,244,252));
@@ -538,10 +507,10 @@ struct View {
      label(x,y+3,stats,color);
     }
    }
-   const Challenge r=grand?Challenge{}:record();
-   swprintf_s(stats,grand?L"Grand free-ride | passport covers original seven courses (%u / %.2fs / %.2fs)":L"Selected course/rig: %u finishes | best surf %.2fs | chain %.2fs",r.finishes,r.bestSurf/60.f,r.bestStreak/60.f);
-   label(22,std::min(h-65,205+7*row),stats,RGB(167,208,226));
-   label(22,h-39,L"B closes | 1-7 course / M K J rig | stock finishes only",RGB(255,198,91));
+   const Challenge r=record();
+   swprintf_s(stats,L"Selected course/rig: %u finishes | best surf %.2fs | chain %.2fs",r.finishes,r.bestSurf/60.f,r.bestStreak/60.f);
+   label(22,std::min(h-65,205+int(challenge.size())*row),stats,RGB(167,208,226));
+   label(22,h-39,L"B closes | 1-8 course / M K J rig | standard stock finishes only",RGB(255,198,91));
   }
   SelectObject(dc,oldFont);DeleteObject(font);DeleteObject(small);
  }
@@ -1234,10 +1203,12 @@ int grandWitness(std::filesystem::path dir){
  unsigned checks=0,bad=0;auto test=[&](bool ok,const char* msg){++checks;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",msg);}};
  auto census=[&](){std::array<unsigned,4> n{};for(auto& a:v.ride->particles()){n[0]+=a.material==0;n[1]+=a.material==6;n[2]+=a.material==7;n[3]+=!std::isfinite(a.position.x)||!std::isfinite(a.position.y)||!std::isfinite(a.position.z);}return n;};
  const auto initial=v.ride->frame();const auto stock=census();const auto ledger=v.challenge;
+ const auto passport=dir/(L"grand-personal-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count())+L".records");
+ test(v.loadLedger(passport),"isolated Grand passport loaded");
  test(v.ride->course()==Course::WhiteoutGrand&&stock==std::array<unsigned,4>{12992,7800,7920,0}&&initial.snowCount==stock[0]+stock[1]+stock[2],"three finite stock identities");
- test(v.ride->scene().grips.size()==4&&screefall::courseFinish(Course::WhiteoutGrand)-screefall::courseStart(Course::WhiteoutGrand)>25.f&&!v.canonical(),"long connected free-ride, four native grips");
+ test(v.ride->scene().grips.size()==4&&screefall::courseFinish(Course::WhiteoutGrand)-screefall::courseStart(Course::WhiteoutGrand)>25.f&&v.canonical(),"long connected standard ranked launch, four native grips");
  test(v.save(dir/L"01-grand-ready.bmp"),"ready capture");
- v.key('B',true);test(v.ledgerOpen&&v.save(dir/L"05-grand-passport.bmp"),"original seven-course passport view is safe with Grand selected");v.key('B',true);
+ v.key('B',true);test(v.ledgerOpen&&v.save(dir/L"05-grand-passport.bmp"),"eight-course passport view is safe with Grand selected");v.key('B',true);
  for(unsigned i=0;i<45;++i)v.step();
  test(!v.ride->frame().secondRelease&&!v.ride->frame().thirdRelease&&v.ride->frame().snowPast<=initial.snowPast+100,"no-drop control retains upper stock and both secondary gates");
  v.key('R',true);
@@ -1268,7 +1239,12 @@ int grandWitness(std::filesystem::path dir){
  test(census()==stock,"all powder conserved, zero nonfinite");
  test(peak>15000&&seenWhite>100&&seenBlue>100&&seenGold>100,"large real moving stock and distinct fronts reach subsequent sectors");
  test(upper>0&&lower>0&&grit>0&&carrier>.1f&&v.surfTicks>90,"moving support on all three real stocks and sustained surf");
- test(v.challenge==ledger,"Grand free-ride never changes seven-course passport");
+ const auto earned=v.record();auto expected=ledger;
+ expected[unsigned(Course::WhiteoutGrand)][unsigned(Profile::FlowCarve)]={1,g.ticks,v.surfTicks,v.longest,v.earned};
+ test(v.challenge==expected&&earned.medal==screefall::passportMedal(v.surfTicks,v.longest),"actual Grand finish writes only own profile record");
+ View reopened;test(reopened.loadLedger(passport)&&reopened.challenge==expected,"actual Grand finish persisted and reopens");
+ for(unsigned i=0;i<20;++i)v.step();test(v.challenge==expected,"terminal ticks cannot award twice");
+ v.key('B',true);test(v.ledgerOpen&&v.save(dir/L"06-grand-earned-passport.bmp"),"earned Grand row rendered");v.key('B',true);
  v.camera=Camera::Overview;test(v.save(dir/L"04-grand-finish.bmp"),"finish capture");
  v.key('R',true);test(census()==stock&&v.ride->frame().ticks==0&&!v.ride->frame().secondRelease&&!v.ride->frame().thirdRelease,"reset restores all gate and stock state");
  v.key('7',true);test(v.ride->course()==Course::CrownBasin&&v.ride->frame().snowCount==15808,"original Crown remains selectable");
@@ -1281,7 +1257,7 @@ int grandEscapeWitness(std::filesystem::path dir){
  auto census=[&](){std::array<unsigned,4> n{};for(const auto& a:v.ride->particles()){n[0]+=a.material==0;n[1]+=a.material==6;n[2]+=a.material==7;n[3]+=!std::isfinite(a.position.x)||!std::isfinite(a.position.y)||!std::isfinite(a.position.z);}return n;};
  const auto stock=census(); const auto initial=v.ride->frame();const auto ledger=v.challenge;
  v.key('L',true);
- test(v.ride->shoulderStart()&&v.ride->frame().board.z>1.38f&&v.ride->frame().board.x==initial.board.x&&census()==stock,"right ice apron alternative, unchanged finite stock");
+ test(v.ride->shoulderStart()&&!v.canonical()&&v.ride->frame().board.z>1.38f&&v.ride->frame().board.x==initial.board.x&&census()==stock,"unranked right ice apron alternative, unchanged finite stock");
  test(v.save(dir/L"01-apron-ready.bmp"),"ready capture");
  for(unsigned i=0;i<35;++i)v.step();
  test(!v.ride->frame().secondRelease&&!v.ride->frame().thirdRelease,"undropped gates remain held");
@@ -1572,6 +1548,37 @@ int ridgeWitness(std::filesystem::path dir){
  v.key('1',true);test(v.ride->course()==Course::SlateBowl&&v.ride->frame().snowCount==2544,"Slate restored");v.key('2',true);test(v.ride->course()==Course::RidgeChute&&v.ride->frame().snowCount==start.snowCount,"Ridge restored");
  std::printf("%u checks %u failed\n",checks,fail);return fail?1:0;
 }
+int passportFileWitness(std::filesystem::path dir){
+ const auto work=dir/(L"migration-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()));
+ std::filesystem::create_directories(work);
+ unsigned n=0,bad=0;auto test=[&](bool ok,const char* msg){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",msg);}};
+ auto bytes=[](const std::filesystem::path& p){std::ifstream in(p,std::ios::binary);return std::string(std::istreambuf_iterator<char>(in),{});};
+ const auto path=work/L"personal.records";
+ View::Ledger old{};
+ std::ostringstream v1;v1<<"SCREEFALL-PB 1\n";
+ for(unsigned c=0;c<screefall::oldPassportCourses;++c)for(unsigned p=0;p<screefall::passportProfiles;++p){
+  auto& r=old[c][p];r={1,180+c*5+p,25,20,2};
+  v1<<c<<' '<<p<<' '<<r.finishes<<' '<<r.fastest<<' '<<r.bestSurf<<' '<<r.bestStreak<<' '<<r.medal<<'\n';
+ }
+ {std::ofstream out(path,std::ios::binary);out<<v1.str();}
+ View loaded;
+ test(loaded.loadLedger(path)&&loaded.challenge==old,"ordinary View opens all seven v1 rows plus blank Grand row");
+ test(bytes(path)==v1.str(),"load never rewrites original v1 file");
+ auto expected=old;
+ expected[7][1]={1,420,287,90,3};
+ test(screefall::recordPassportFinish(loaded.challenge[7][1],420,287,90)&&loaded.challenge==expected,"actual production record helper changes Grand/FlowCarve only");
+ test(loaded.saveLedger()&&bytes(path).starts_with("SCREEFALL-PB 2"),"ordinary View saves v2 through atomic replacement");
+ View reopened;test(reopened.loadLedger(path)&&reopened.challenge==expected,"ordinary reopen preserves all forty exact identities");
+ auto invalid=work/L"unknown.records";{std::ofstream out(invalid,std::ios::binary);out<<"SCREEFALL-PB 99\n";}
+ View refused;refused.challenge=expected;
+ test(!refused.loadLedger(invalid)&&refused.ledgerBlocked&&!refused.saveLedger()&&bytes(invalid)=="SCREEFALL-PB 99\n"&&refused.challenge==expected,"unknown file remains untouched");
+ auto truncated=work/L"truncated.records";{std::ofstream out(truncated,std::ios::binary);out<<v1.str().substr(0,v1.str().size()-5);}
+ const auto prior=bytes(truncated);View cut;cut.challenge=expected;
+ test(!cut.loadLedger(truncated)&&!cut.saveLedger()&&cut.challenge==expected&&bytes(truncated)==prior,"partial v1 rejected atomically");
+ const auto blocked=work/L"existing-directory";std::filesystem::create_directory(blocked);View failure;failure.challenge=expected;failure.ledgerPath=blocked;
+ test(!failure.saveLedger()&&failure.challenge==expected&&std::filesystem::is_directory(blocked),"failed replacement preserves existing target");
+ std::printf("passport native file %u checks, %u failed (no Ride or GPU)\n",n,bad);return bad?1:0;
+}
 int challengeWitness(std::filesystem::path dir){
  std::filesystem::create_directories(dir);View v;v.ride=std::make_unique<screefall::Ride>();
  unsigned n=0,bad=0;auto t=[&](bool ok,const char* msg){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",msg);}};
@@ -1708,14 +1715,14 @@ LRESULT CALLBACK handle(HWND wnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 }
 int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
- std::wstring args=command;const bool stamp=args.rfind(L"--stamp-witness ",0)==0;const bool footprint=args.rfind(L"--footprint-witness ",0)==0;const bool renderCull=args.rfind(L"--render-cull-witness ",0)==0;const bool escape=args.rfind(L"--grand-escape-witness ",0)==0;const bool recovery=args.rfind(L"--recovery-witness ",0)==0;const bool grand=args.rfind(L"--grand-witness ",0)==0;const bool challenge=args.rfind(L"--challenge-witness ",0)==0;const bool workshopHistory=args.rfind(L"--workshop-history-witness ",0)==0;const bool runnel=args.rfind(L"--runnel-witness ",0)==0;const bool finish=args.rfind(L"--finish-witness ",0)==0;const bool splitSill=args.rfind(L"--split-sill-witness ",0)==0;const bool reservoir=args.rfind(L"--reservoir-witness ",0)==0;const bool author=args.rfind(L"--author-witness ",0)==0;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=stamp?L"--stamp-witness ":footprint?L"--footprint-witness ":renderCull?L"--render-cull-witness ":escape?L"--grand-escape-witness ":recovery?L"--recovery-witness ":grand?L"--grand-witness ":challenge?L"--challenge-witness ":workshopHistory?L"--workshop-history-witness ":runnel?L"--runnel-witness ":finish?L"--finish-witness ":splitSill?L"--split-sill-witness ":reservoir?L"--reservoir-witness ":author?L"--author-witness ":stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
+ std::wstring args=command;const bool passport=args.rfind(L"--passport-file-witness ",0)==0;const bool stamp=args.rfind(L"--stamp-witness ",0)==0;const bool footprint=args.rfind(L"--footprint-witness ",0)==0;const bool renderCull=args.rfind(L"--render-cull-witness ",0)==0;const bool escape=args.rfind(L"--grand-escape-witness ",0)==0;const bool recovery=args.rfind(L"--recovery-witness ",0)==0;const bool grand=args.rfind(L"--grand-witness ",0)==0;const bool challenge=args.rfind(L"--challenge-witness ",0)==0;const bool workshopHistory=args.rfind(L"--workshop-history-witness ",0)==0;const bool runnel=args.rfind(L"--runnel-witness ",0)==0;const bool finish=args.rfind(L"--finish-witness ",0)==0;const bool splitSill=args.rfind(L"--split-sill-witness ",0)==0;const bool reservoir=args.rfind(L"--reservoir-witness ",0)==0;const bool author=args.rfind(L"--author-witness ",0)==0;const bool stock=args.rfind(L"--stock-witness ",0)==0;const bool crown=args.rfind(L"--crown-witness ",0)==0;const bool rift=args.rfind(L"--rift-witness ",0)==0;const bool runners=args.rfind(L"--runners-witness ",0)==0;const bool needle=args.rfind(L"--needle-witness ",0)==0;const bool powder=args.rfind(L"--skimmer-powder-witness ",0)==0;const bool skim=args.rfind(L"--skimmer-witness ",0)==0;const bool xl=args.rfind(L"--xl-witness ",0)==0;const bool carve=args.rfind(L"--carve-witness ",0)==0;const bool whiteout=args.rfind(L"--whiteout-witness ",0)==0;const bool ridge=args.rfind(L"--ridge-witness ",0)==0;const std::wstring prefix=passport?L"--passport-file-witness ":stamp?L"--stamp-witness ":footprint?L"--footprint-witness ":renderCull?L"--render-cull-witness ":escape?L"--grand-escape-witness ":recovery?L"--recovery-witness ":grand?L"--grand-witness ":challenge?L"--challenge-witness ":workshopHistory?L"--workshop-history-witness ":runnel?L"--runnel-witness ":finish?L"--finish-witness ":splitSill?L"--split-sill-witness ":reservoir?L"--reservoir-witness ":author?L"--author-witness ":stock?L"--stock-witness ":crown?L"--crown-witness ":rift?L"--rift-witness ":runners?L"--runners-witness ":needle?L"--needle-witness ":powder?L"--skimmer-powder-witness ":skim?L"--skimmer-witness ":xl?L"--xl-witness ":carve?L"--carve-witness ":whiteout?L"--whiteout-witness ":ridge?L"--ridge-witness ":L"--witness ";
  if(args.rfind(prefix,0)==0){setFatalQuiet(true);auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
   std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
-  return stamp?stampWitness(path):footprint?footprintWitness(path):renderCull?renderCullWitness(path):escape?grandEscapeWitness(path):recovery?recoveryWitness(path):grand?grandWitness(path):challenge?challengeWitness(path):workshopHistory?workshopHistoryWitness(path):runnel?runnelWitness(path):finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
+  return passport?passportFileWitness(path):stamp?stampWitness(path):footprint?footprintWitness(path):renderCull?renderCullWitness(path):escape?grandEscapeWitness(path):recovery?recoveryWitness(path):grand?grandWitness(path):challenge?challengeWitness(path):workshopHistory?workshopHistoryWitness(path):runnel?runnelWitness(path):finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
  View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);v.loadLedger(L"screefall-personal.records");
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;
  auto wnd=CreateWindowExW(0,wc.lpszClassName,L"SCREEFALL - Avalanche Surfing",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1120,760,nullptr,nullptr,inst,&v);
  if(!wnd)return 2;ShowWindow(wnd,show);SetTimer(wnd,1,12,nullptr);
  MSG m{};while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}return int(m.wParam);
-}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--stamp-witness ")&&!std::wstring(command).starts_with(L"--footprint-witness ")&&!std::wstring(command).starts_with(L"--render-cull-witness ")&&!std::wstring(command).starts_with(L"--grand-escape-witness ")&&!std::wstring(command).starts_with(L"--recovery-witness ")&&!std::wstring(command).starts_with(L"--grand-witness ")&&!std::wstring(command).starts_with(L"--challenge-witness ")&&!std::wstring(command).starts_with(L"--runnel-witness ")&&!std::wstring(command).starts_with(L"--finish-witness ")&&!std::wstring(command).starts_with(L"--split-sill-witness ")&&!std::wstring(command).starts_with(L"--reservoir-witness ")&&!std::wstring(command).starts_with(L"--author-witness ")&&!std::wstring(command).starts_with(L"--stock-witness ")&&!std::wstring(command).starts_with(L"--crown-witness ")&&!std::wstring(command).starts_with(L"--rift-witness ")&&!std::wstring(command).starts_with(L"--runners-witness ")&&!std::wstring(command).starts_with(L"--needle-witness ")&&!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness ")&&!std::wstring(command).starts_with(L"--carve-witness ")&&!std::wstring(command).starts_with(L"--xl-witness ")&&!std::wstring(command).starts_with(L"--skimmer-witness ")&&!std::wstring(command).starts_with(L"--skimmer-powder-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
+}catch(const std::exception& e){if(!std::wstring(command).starts_with(L"--passport-file-witness ")&&!std::wstring(command).starts_with(L"--stamp-witness ")&&!std::wstring(command).starts_with(L"--footprint-witness ")&&!std::wstring(command).starts_with(L"--render-cull-witness ")&&!std::wstring(command).starts_with(L"--grand-escape-witness ")&&!std::wstring(command).starts_with(L"--recovery-witness ")&&!std::wstring(command).starts_with(L"--grand-witness ")&&!std::wstring(command).starts_with(L"--challenge-witness ")&&!std::wstring(command).starts_with(L"--runnel-witness ")&&!std::wstring(command).starts_with(L"--finish-witness ")&&!std::wstring(command).starts_with(L"--split-sill-witness ")&&!std::wstring(command).starts_with(L"--reservoir-witness ")&&!std::wstring(command).starts_with(L"--author-witness ")&&!std::wstring(command).starts_with(L"--stock-witness ")&&!std::wstring(command).starts_with(L"--crown-witness ")&&!std::wstring(command).starts_with(L"--rift-witness ")&&!std::wstring(command).starts_with(L"--runners-witness ")&&!std::wstring(command).starts_with(L"--needle-witness ")&&!std::wstring(command).starts_with(L"--witness ")&&!std::wstring(command).starts_with(L"--whiteout-witness ")&&!std::wstring(command).starts_with(L"--ridge-witness ")&&!std::wstring(command).starts_with(L"--carve-witness ")&&!std::wstring(command).starts_with(L"--xl-witness ")&&!std::wstring(command).starts_with(L"--skimmer-witness ")&&!std::wstring(command).starts_with(L"--skimmer-powder-witness "))MessageBoxA(nullptr,e.what(),"SCREEFALL startup error",MB_OK|MB_ICONERROR);return 3;}
