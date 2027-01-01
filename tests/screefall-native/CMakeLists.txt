@@ -105,3 +105,9 @@ if(WIN32)
 add_test(NAME native-recovery-view COMMAND screefall-play --recovery-witness "${CMAKE_CURRENT_BINARY_DIR}/recovery-view-witness")
 set_tests_properties(native-recovery-view PROPERTIES LABELS GPU)
 endif()
+
+# Exact predecessor rock-hit identity and authored-layout CPU comparison.
+add_executable(screefall-rock-impact-test ${SRC}/screefall_rock_impact_test.cpp)
+target_link_libraries(screefall-rock-impact-test PRIVATE screefall-core)
+add_test(NAME rock-impact-locality-cpu COMMAND screefall-rock-impact-test)
+set_tests_properties(rock-impact-locality-cpu PROPERTIES LABELS CPU)

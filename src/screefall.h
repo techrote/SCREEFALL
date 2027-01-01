@@ -30,6 +30,18 @@ struct Frame {
     unsigned ticks=0, snowPast=0, snowCount=0, secondRelease=0, thirdRelease=0, triggerStock=0;
 };
 inline bool powderMaterial(unsigned m) { return m==0||m==6||m==7; }
+// A rock can only affect the current board within the original strict hit box.
+// Evaluate the expensive analytic/authored ground function only inside it.
+template<class Ground>
+inline bool rockImpact(const std::vector<ParticleSample>& particles,Vec3 board,
+                       unsigned rockMaterial,Ground&& ground){
+    for(const auto& grain:particles)if(grain.material==rockMaterial&&
+        std::abs(grain.position.x-board.x)<.20f&&
+        std::abs(grain.position.z-board.z)<.14f&&
+        std::abs(grain.position.y-board.y)<.10f&&
+        grain.position.y>ground(grain.position.x,grain.position.z)+.05f)return true;
+    return false;
+}
 float terrain(float x,float z,Course course=Course::SlateBowl);
 float courseStart(Course course); float courseFinish(Course course); float courseWidth(Course course);
 float needleChannel(float x);

@@ -546,11 +546,8 @@ void Ride::advance(Input input){
                 if(f_.thirdRelease)p.grips[3].center.y+=std::min(1.65f,(f_.ticks-f_.thirdRelease)*.04f);
             }
         }
-        bool hitRock=false;
-        if((profile_==Profile::Reference?f_.speed:f_.planarSpeed)>1.2f)for(const auto& grain:particles_)if(grain.material==rock&&
-            grain.position.y>ground(grain.position.x,grain.position.z)+.05f&&
-            std::abs(grain.position.x-f_.board.x)<.20f&&std::abs(grain.position.z-f_.board.z)<.14f&&
-            std::abs(grain.position.y-f_.board.y)<.10f){hitRock=true;break;}
+        const bool hitRock=(profile_==Profile::Reference?f_.speed:f_.planarSpeed)>1.2f&&
+            rockImpact(particles_,f_.board,rock,[&](float x,float z){return ground(x,z);});
         if(f_.result!=Result::Wipeout){
             if(std::abs(f_.board.z)>courseWidth(course_)){f_.result=Result::Wipeout;f_.lossCause=LossCause::SideBoundary;}
             else if(hitRock){f_.result=Result::Wipeout;f_.lossCause=LossCause::RockImpact;}
