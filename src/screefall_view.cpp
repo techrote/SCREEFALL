@@ -46,7 +46,7 @@ static bool ellipseMask(int r,std::vector<screefall::StampSpan>& spans) {
 }
 struct View {
  std::unique_ptr<screefall::Ride> ride;
- bool left=false,right=false,brake=false,hop=false,paused=false,flat=false,straighten=false;
+ bool left=false,right=false,brake=false,hop=false,paused=false,flat=false,straighten=false,brace=false;
  Camera camera=Camera::Overview;
  std::filesystem::path coursePath=L"crown-authored.course";
  unsigned editField=0, courseSlot=0;
@@ -179,7 +179,7 @@ struct View {
  bool surfing() const {return contact()&&(ride->profile()==Profile::Reference?ride->frame().speed:ride->frame().planarSpeed)>.35f;}
  double carry=0;
  std::chrono::steady_clock::time_point last=std::chrono::steady_clock::now();
- void clear(){left=right=brake=hop=flat=straighten=false;carry=0;}
+ void clear(){left=right=brake=hop=flat=straighten=brace=false;carry=0;}
  void focusLost(){clear();paused=true;}
  void key(WPARAM k,bool down,bool repeat=false) {
   if(k==VK_LEFT||k=='A')left=down;
@@ -187,6 +187,7 @@ struct View {
   if(k==VK_DOWN||k=='S')brake=down;
   if(k==VK_UP||k=='W')flat=down;
   if(k=='Q')straighten=down;
+  if(k=='E')brace=down;
   if(!down||repeat)return;
   if(k=='B'&&ride->frame().result!=Result::Riding){ledgerOpen=!ledgerOpen;clear();return;}
   if(ledgerOpen){ledgerOpen=false;clear();}
@@ -223,7 +224,7 @@ struct View {
   if(k=='1'||k=='2'||k=='3'||k=='4'||k=='5'||k=='6'||k=='7'||k=='8'||k==VK_F7||k==VK_F6||k==VK_F5||k==VK_F4||k==VK_F1||k==VK_F2||k==VK_F3){const auto c=k=='8'?Course::WhiteoutGrand:(k=='7'||k==VK_F7)?Course::CrownBasin:(k=='6'||k==VK_F6)?Course::RiftCrossing:(k=='5'||k==VK_F5)?Course::BlackNeedle:(k=='4'||k==VK_F4)?Course::WhiteoutXL:(k=='3'||k==VK_F3)?Course::Whiteout:(k=='2'||k==VK_F2)?Course::RidgeChute:Course::SlateBowl;clear();fresh();clearHistory();editField=0;paused=false;camera=Camera::Overview;const auto profile=ride->profile();ride.reset();ride=std::make_unique<screefall::Ride>(true,true,c,profile);}
  }
  void step(){if(!paused){const bool riding=ride->frame().result==Result::Riding;
-  ride->advance({float(right)-float(left),brake,hop,flat,straighten});hop=false;
+  ride->advance({float(right)-float(left),brake,hop,flat,straighten,brace});hop=false;
   if(riding){
    powderTicks+=contact();const bool surf=surfing();surfTicks+=surf;streak=surf?streak+1:0;longest=std::max(longest,streak);
    if(ride->frame().result==Result::Riding||ride->frame().result==Result::Finished)updateRecovery();
@@ -428,7 +429,7 @@ struct View {
   label(20,10,grand?L"SCREEFALL  /  WHITEOUT GRAND":crown?L"SCREEFALL  /  CROWN BASIN":rift?L"SCREEFALL  /  RIFT CROSSING":needle?L"SCREEFALL  /  BLACK NEEDLE":xl?L"SCREEFALL  /  WHITEOUT XL":whiteout?L"SCREEFALL  /  WHITEOUT CASCADE":ridge?L"SCREEFALL  /  RIDGE CHUTE":L"SCREEFALL  /  SLATE BOWL",RGB(232,244,252));
   label(std::max(420,w-385),10,state,f.result==Result::Wipeout?RGB(255,111,80):RGB(255,195,110));
   SelectObject(dc,small);
-  label(20,46,twin?L"TWIN RUNNER | A/D rail carve, W slip, Q straighten, S brake, Space drop/hop":sled?L"DEEP SLED | A/D wide carve, W slip, Q straighten, S brake, Space drop/hop":skim?L"SKIMMER | A/D turn, W slip, Q straighten, S brake, Space bigger hop":carve?L"FLOW CARVE  |  A/D turn, W flat edge, Q straighten, S brake, Space drop/hop":L"REFERENCE  |  A/D lean, S brake, Space drop/hop",RGB(167,208,226));
+  label(20,46,twin?L"TWIN RUNNER | A/D rail carve, W slip, Q straighten, S brake, E brace, Space drop/hop":sled?L"DEEP SLED | A/D wide carve, W slip, Q straighten, S brake, E brace, Space drop/hop":skim?L"SKIMMER | A/D turn, W slip, Q straighten, S brake, E brace, Space bigger hop":carve?L"FLOW CARVE  |  A/D turn, W flat edge, Q straighten, S brake, E brace, Space drop/hop":L"REFERENCE  |  A/D lean, S brake, Space drop/hop",RGB(167,208,226));
   label(std::max(20,w-265),69,L"M/K/J rig  |  B records",RGB(255,198,91));
   label(20,69,L"1 Slate / 2 Ridge / 3 Whiteout / 4 XL / 5 Needle / 6 Rift / 7 Crown / 8 Grand   F8 edit / F11 load",RGB(118,163,188));
   wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
@@ -469,7 +470,7 @@ struct View {
   }else{
     label(20,h-126,grand?(ride->shoulderStart()?L"GRAND / right ice apron launch / L toggles while READY":L"GRAND / central powder launch / L toggles while READY"):crown?L"CROWN / L toggles launch line while READY; steer into converging powder":rift?L"RIFT / ride white; hop crest after blue gate; land on blue":needle?L"NEEDLE / headwall - throat - runout":whiteout?(f.secondRelease?L"CORNICE OPEN / brake and enter teal outlet":L"Amber lip releases second cornice"):ridge?L"RIDGE / powder chute and firm shelf":L"SLATE / carve around outcrop",RGB(167,208,226));
   }
-  const wchar_t* mode=f.airborne?L"AIRBORNE":surfing()?L"SURFING MOVING POWDER":contact()?L"POWDER PASSING BOARD":brake?L"BRAKING / WAITING":f.localSnow>8?L"SETTLED POWDER":L"FIRM GROUND";
+  const wchar_t* mode=f.airborne?L"AIRBORNE":f.braced?(surfing()?L"BRACED IN MOVING POWDER":L"EDGE BRACE / SHEDDING SLIP"):surfing()?L"SURFING MOVING POWDER":contact()?L"POWDER PASSING BOARD":brake?L"BRAKING / WAITING":f.localSnow>8?L"SETTLED POWDER":L"FIRM GROUND";
   if(f.result==Result::Finished)swprintf_s(stats,L"%ls FINISH | Surf %.2fs | chain %.2fs | %ls",medalName(earned),surfTicks/60.f,longest/60.f,canonical()?L"ranked":L"free ride");
   else swprintf_s(stats,L"%ls | Surf %.2fs | chain %.2fs | Silver 0.33s / Gold 1.5s+0.75s chain",mode,surfTicks/60.f,streak/60.f);
   label(20,h-101,stats,surfing()?RGB(113,233,218):RGB(236,180,108));

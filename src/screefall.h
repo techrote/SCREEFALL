@@ -9,7 +9,7 @@ enum class LossCause { None, SideBoundary, RockImpact, HardLanding, UphillBounda
 // Authored crown stock depths, in native grain rows. Other courses remain unchanged.
 struct CrownStock { unsigned west=13,east=13; };
 inline unsigned nextStockDepth(unsigned n){return n==13?18:n==18?0:n==0?4:n==4?8:13;}
-struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; };
+struct Input { float steer=0; bool brake=false; bool hop=false; bool flat=false; bool straighten=false; bool brace=false; };
 struct Frame {
     Result result=Result::Ready;
     LossCause lossCause=LossCause::None;
@@ -17,7 +17,7 @@ struct Frame {
     float speed=0, lateral=0, snowTravel=0, localSnow=0, score=0;
     float finishCrossingZ=0;
     float support=0, flow=0, drift=0, edge=1, vertical=0;
-    bool airborne=false; unsigned hops=0, landings=0, hardLandings=0, unplannedAir=0;
+    bool airborne=false, braced=false; unsigned hops=0, landings=0, hardLandings=0, unplannedAir=0;
     float landingClosing=0, landingSlip=0, contactHeight=0; unsigned landingSamples=0;
     // Measured observations and separate new-profile controller state.
     float planarSpeed=0, heading=0, slip=0, carrierX=0, carrierZ=0;

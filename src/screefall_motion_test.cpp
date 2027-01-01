@@ -52,6 +52,38 @@ int main(){
  expect(std::abs(twins.slip)<std::abs(edged.slip)&&std::abs(sled.slip)>std::abs(twins.slip),"twin runner greater edge bite than broad sled");
  auto twinTurn=advanceCarve(start,flatGround,{1},twinRunnerTuning),sledTurn=advanceCarve(start,flatGround,{1},deepSledTuning);
  expect(twinTurn.heading>sledTurn.heading,"broad sled turns more slowly");
+ // Focused recovery stance comparisons use the same ground and sampled
+ // carrier for both commands. No route replay or synthetic score award.
+ const CarveCommand brace{0,false,false,false,true};
+ for(auto p:{Profile::FlowCarve,Profile::Skimmer,Profile::TwinRunner,Profile::DeepSled}){
+  const auto tune=tuningFor(p); auto normal=side, recovered=side;float normalDrift=0,braceDrift=0;
+  for(int i=0;i<30;++i){
+   const auto previous=recovered;
+   normal=advanceCarve(normal,flatGround,{},tune);
+   recovered=advanceCarve(recovered,flatGround,brace,tune);
+   normalDrift+=normal.z*carveDt;braceDrift+=recovered.z*carveDt;
+   expect(carveSpeed(recovered)<=carveSpeed(previous)+.00001f&&recovered.z>=0.f,
+          "brace removes energy without reversing relative lateral motion");
+  }
+  std::printf("BRACE profile=%u ordinary drift=%.4f brace drift=%.4f ordinary speed=%.4f brace speed=%.4f\n",unsigned(p),normalDrift,braceDrift,carveSpeed(normal),carveSpeed(recovered));
+  expect(braceDrift<normalDrift*.70f&&carveSpeed(recovered)<carveSpeed(normal),"all modern rigs reduce lateral drift at speed cost");
+  auto overrideFlat=advanceCarve(side,flatGround,{0,false,true,false,true},tune);
+  auto edgeBrace=advanceCarve(side,flatGround,brace,tune);
+  expect(near(overrideFlat.x,edgeBrace.x)&&near(overrideFlat.z,edgeBrace.z),"brace explicitly overrides flat edge");
+  auto airBrace=advanceCarve(start,air,{1,true,true,false,true},tune),airBase=advanceCarve(start,air,{1,true,true,false},tune);
+  expect(near(airBrace.x,airBase.x)&&near(airBrace.z,airBase.z)&&near(airBrace.heading,airBase.heading),"airborne brace is no-op");
+  auto sameCarrier=advanceCarve(matched,realCarrier,brace,tune);
+  expect(near(sameCarrier.x,matched.x)&&near(sameCarrier.z,matched.z),"brace cannot erase matched moving carrier");
+  auto noCarrier=advanceCarve({},falseCarrier,brace,tune);
+  expect(near(noCarrier.x,0)&&near(noCarrier.z,0)&&near(noCarrier.carrierX,0),"unsupported moving powder cannot propel braced board");
+  auto turn=advanceCarve(side,flatGround,{1},tune),braceTurn=advanceCarve(side,flatGround,{1,false,false,false,true},tune);
+  expect(braceTurn.heading>0&&braceTurn.heading<turn.heading,"brace trades turn authority without steering for the player");
+  auto brakeBrace=advanceCarve(side,flatGround,{0,true,false,false,true},tune);
+  auto strongerEdge=advanceCarve(side,flatGround,brace,tune);
+  expect(carveSpeed(brakeBrace)<=carveSpeed(strongerEdge),"S remains stronger braking while E sharpens the edge");
+  auto ordinaryAfter=advanceCarve(recovered,flatGround,{},tune),released=advanceCarve(recovered,flatGround,{0,false,false,false,false},tune);
+  expect(near(ordinaryAfter.x,released.x)&&near(ordinaryAfter.z,released.z),"release immediately restores ordinary control");
+ }
  std::printf("carve motion: %u checks, %u failures\n",tests,bad);
  return bad?1:0;
 }

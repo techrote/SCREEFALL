@@ -17,7 +17,7 @@ struct CarveSurface {
 };
 struct CarveCommand {
     float steer=0;
-    bool brake=false, flat=false, straighten=false;
+    bool brake=false, flat=false, straighten=false, brace=false;
 };
 struct CarveTuning {float turn=1.9f, airTurn=.8f, lateral=5.2f, drag=.24f, flatDrag=.13f, powderDrag=.48f, brake=6.5f;};
 inline constexpr CarveTuning skimmerTuning{2.45f,1.35f,3.15f,.13f,.055f,.27f,4.6f};
@@ -53,7 +53,11 @@ inline CarveMotion advanceCarve(CarveMotion v, const CarveSurface& s, CarveComma
     constexpr float dt=carveDt;
     const float bite=std::clamp(s.bite,.15f,1.15f);
     c.steer=std::clamp(c.steer,-1.f,1.f);
-    const float headingRate=s.grounded?tune.turn*(c.flat?.66f:bite):tune.airTurn;
+    // Emergency edge brace is a held, ground-only recovery stance. It
+    // sacrifices speed and turning authority rather than creating a steering impulse.
+    const bool brace=c.brace&&s.grounded;
+    if(brace)c.flat=false; // explicit edge set wins over released-edge sideslip
+    const float headingRate=s.grounded?tune.turn*(c.flat?.66f:bite)*(brace?.70f:1.f):tune.airTurn;
     if(c.straighten&&std::abs(c.steer)<.01f)
         v.heading-=std::clamp(v.heading,-headingRate*dt,headingRate*dt);
     else
@@ -81,7 +85,7 @@ inline CarveMotion advanceCarve(CarveMotion v, const CarveSurface& s, CarveComma
     const float side=-hz*rx+hx*rz;
     // Edge friction removes only a bounded lateral slip component in the
     // board-relative frame; a released edge permits a deliberate sideslip.
-    const float lateralRate=(c.flat?.48f:tune.lateral*bite);
+    const float lateralRate=(c.flat?.48f:tune.lateral*bite*(brace?1.85f:1.f));
     const float removed=side*std::clamp(lateralRate*dt,0.f,1.f);
     rx+=hz*removed;
     rz-=hx*removed;
@@ -89,7 +93,10 @@ inline CarveMotion advanceCarve(CarveMotion v, const CarveSurface& s, CarveComma
     // Brake attenuates RELATIVE speed: a stopped board can still be carried
     // by a moving mass. No direct thrust or repeated carrier injection.
     const float friction=(c.flat?tune.flatDrag:tune.drag)+tune.powderDrag*std::clamp(s.powder,0.f,1.f);
-    const float drag=(friction*relative+(c.brake?tune.brake:0.f))*dt;
+    // Brace braking is tied to surface bite and never piles onto full braking.
+    // Like the existing brake, it attenuates only speed relative to the carrier.
+    const float brakeRate=std::max(c.brake?tune.brake:0.f,brace?.42f*tune.brake*bite:0.f);
+    const float drag=(friction*relative+brakeRate)*dt;
     const float retain=relative>.0001f?std::max(0.f,relative-drag)/relative:0.f;
     v.x=v.carrierX+rx*retain;
     v.z=v.carrierZ+rz*retain;

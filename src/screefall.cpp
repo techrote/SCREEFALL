@@ -454,6 +454,7 @@ void Ride::advance(Input input){
         const float grade=(ground(f_.board.x-.025f,f_.board.z)-ground(f_.board.x+.025f,f_.board.z))/.05f;
         if(input.hop&&!f_.airborne){f_.airborne=true;f_.vertical=skim?3.0f:2.2f;++f_.hops;}
         const float gradeZ=(ground(f_.board.x,f_.board.z-.025f)-ground(f_.board.x,f_.board.z+.025f))/.05f;
+        f_.braced=profile_!=Profile::Reference&&!f_.airborne&&input.brace;
         if(profile_==Profile::Reference){
         f_.speed=std::clamp(f_.speed+dt*(std::clamp((whiteout?3.7f:2.65f)+grade*1.3f,1.8f,whiteout?4.8f:3.8f)-(scree?1.1f:0.f)-.45f*f_.speed-1.55f*powder+flowBoost-(input.brake&&!f_.airborne?5.f:0.f)-.75f*std::abs(input.steer)*f_.edge),0.f,whiteout?5.3f:3.4f);
         f_.lateral+=dt*(input.steer*3.2f*f_.edge-f_.lateral*(f_.airborne?1.1f:3.f)+(feedback_&&!f_.airborne?f_.drift*powder*.75f:0.f));
@@ -462,11 +463,11 @@ void Ride::advance(Input input){
             const CarveSurface surface{!f_.airborne,grade,gradeZ,powder,
                 feedback_?f_.flow:0.f,feedback_?f_.drift:0.f,bite,
                 feedback_?f_.supportSamples:0u};
-            carve_=advanceCarve(carve_,surface,{input.steer,input.brake,input.flat,input.straighten},tuningFor(profile_));
+            carve_=advanceCarve(carve_,surface,{input.steer,input.brake,input.flat,input.straighten,input.brace},tuningFor(profile_));
             // Integrate world velocity once; yaw is independent of the camera.
             f_.speed=carve_.x;f_.lateral=carve_.z;f_.heading=carve_.heading;
             f_.slip=carve_.slip;f_.carrierX=carve_.carrierX;f_.carrierZ=carve_.carrierZ;
-            f_.edge=f_.airborne?.15f:(input.flat?.12f:bite);
+            f_.edge=f_.airborne?.15f:(input.flat&&!f_.braced?.12f:bite);
             // Rotate the actual held-grain board around approximate slope normal.
             // Its initial plate shape already contains the course's downhill tilt.
             const float inv=1.f/std::sqrt(1.f+grade*grade+gradeZ*gradeZ);
