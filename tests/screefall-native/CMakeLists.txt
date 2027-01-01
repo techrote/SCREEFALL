@@ -90,3 +90,8 @@ if(WIN32)
 add_test(NAME native-workshop-history-view COMMAND screefall-play --workshop-history-witness "${CMAKE_CURRENT_BINARY_DIR}/workshop-history-witness")
 set_tests_properties(native-workshop-history-view PROPERTIES LABELS GPU)
 endif()
+
+if(WIN32)
+add_test(NAME native-challenge-view COMMAND screefall-play --challenge-witness "${CMAKE_CURRENT_BINARY_DIR}/challenge-view-witness")
+set_tests_properties(native-challenge-view PROPERTIES LABELS GPU)
+endif()
