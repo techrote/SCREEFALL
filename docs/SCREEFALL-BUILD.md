@@ -169,3 +169,7 @@ Select **8** (not F8, which remains Crown authoring). The normal launcher uses a
 ### Native flow recovery
 
 Run `screefall-play.exe --recovery-witness <isolated-output-dir>` or CTest `native-recovery-view` on Windows CUDA/GDI. The witness drives the existing Reference profile down a deliberately lost-and-rejoined Whiteout line, verifies finite stock, real sustained moving support, positive/negative vicinity samples, pause and retry isolation, then forces an actual course-bank wipeout and confirms the retained failure cause. GDI captures record the lost/rejoined and terminal states; they are not a human-input or Vulkan claim.
+
+### Grand alternate apron and aerial transfer
+
+Run the hidden scoped witness with `screefall-play.exe --grand-escape-witness <isolated-output-dir>`. This checks actual Ready L selection, reset and rejected mid-ride L, unchanged stock, sustained dry approach, native hop/landing and the full runout, without replaying unrelated courses.

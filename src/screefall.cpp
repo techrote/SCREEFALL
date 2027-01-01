@@ -101,7 +101,7 @@ Scene makeScene(bool withBoard,Course course,Profile profile,bool shoulderStart,
         s.mat[riftLower].model=Model::Standard;s.mat[riftLower].rolling=.01f;}
     if(needle){mat(rock,"Black basalt",.20f,.24f,.29f,.44f);mat(4,"Ice escape shelf",.47f,.59f,.66f,.14f);mat(5,"Runout scree",.54f,.46f,.39f,.62f);}
     if(ridge) mat(4,"Firm shelf",.47f,.53f,.57f,.52f);
-    const float gateX=draft.enabled?draft.gateX:grand?-3.1f:crown?-3.1f:rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=draft.enabled?draft.launchX():(crown&&shoulderStart)?1.05f:courseStart(course), sz=draft.enabled?draft.launchZ():grand?.02f:crown?(shoulderStart?-1.77f:-.27f):rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
+    const float gateX=draft.enabled?draft.gateX:grand?-3.1f:crown?-3.1f:rift?-3.1f:needle?-3.10f:whiteout?-1.9f:ridge?-1.42f:-1.02f, sx=draft.enabled?draft.launchX():(crown&&shoulderStart)?1.05f:courseStart(course), sz=draft.enabled?draft.launchZ():grand?(shoulderStart?1.54f:.02f):crown?(shoulderStart?-1.77f:-.27f):rift?-.57f:needle?.24f:whiteout?.55f:ridge?0.f:.79f;
     auto t=[&](float x,float z){return terrain(x,z,course)+draft.offset(x,z);};
     s.grips={{{gateX,t(gateX,0),0}},{{sx,t(sx,sz)+.11f,sz}}};
     if(grand){s.grips.push_back({{5.3f,t(5.3f,-.92f),-.92f}});s.grips.push_back({{13.65f,t(13.65f,.92f),.92f}});}
