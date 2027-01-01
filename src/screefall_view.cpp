@@ -20,6 +20,7 @@
 #include "screefall.h"
 #include "screefall_passport.h"
 #include "screefall_retry_trail.h"
+#include "screefall_grand_transfer.h"
 #include "fatal.h"
 namespace {
 using screefall::Result;
@@ -50,6 +51,7 @@ struct View {
  bool left=false,right=false,brake=false,hop=false,paused=false,flat=false,straighten=false,brace=false;
  Camera camera=Camera::Overview;
  screefall::RetryTrail retryTrail;
+ screefall::GrandTransfer grandTransfer;
  bool showRetryTrail=false;
  std::filesystem::path coursePath=L"crown-authored.course";
  unsigned editField=0, courseSlot=0;
@@ -177,7 +179,7 @@ struct View {
   if(!screefall::recordPassportFinish(record(),ride->frame().ticks,surfTicks,longest))return;
   if(!ledgerPath.empty()&&!ledgerBlocked)saveLedger();
  }
- void fresh(bool sameRide=false){if(!sameRide)retryTrail.clear();powderTicks=surfTicks=streak=longest=earned=0;dryRun=wetRun=rejoins=0;hasSurf=flowLost=false;}
+ void fresh(bool sameRide=false){grandTransfer.clear();if(!sameRide)retryTrail.clear();powderTicks=surfTicks=streak=longest=earned=0;dryRun=wetRun=rejoins=0;hasSurf=flowLost=false;}
  bool contact() const {const auto& f=ride->frame();return !f.airborne&&f.localSnow>8&&f.flow>.5f&&(ride->profile()==Profile::Reference||f.supportSamples>=6);}
  bool surfing() const {return contact()&&(ride->profile()==Profile::Reference?ride->frame().speed:ride->frame().planarSpeed)>.35f;}
  double carry=0;
@@ -233,6 +235,16 @@ struct View {
    powderTicks+=contact();const bool surf=surfing();surfTicks+=surf;streak=surf?streak+1:0;longest=std::max(longest,streak);
    if(ride->frame().result==Result::Riding||ride->frame().result==Result::Finished)updateRecovery();
    retryTrail.observe(ride->frame(),surf);
+   if(ride->course()==Course::WhiteoutGrand){
+       const auto& f=ride->frame();
+       if(f.result==Result::Riding||f.result==Result::Finished){
+           const float boardSpeed=ride->profile()==Profile::Reference?f.speed:f.planarSpeed;
+           grandTransfer.observe({f.ticks,f.board.x,boardSpeed,f.airborne,f.hops,f.landings,
+              f.upperMovingSupport,f.lowerMovingSupport,f.gritMovingSupport});
+       }
+       if(f.result==Result::Finished||f.result==Result::Wipeout||f.result==Result::MissedFinish)
+           grandTransfer.terminal(f.ticks,f.result==Result::Finished&&f.lossCause==screefall::LossCause::None);
+   }
    if(ride->frame().result==Result::Finished)finishRun();
   }
  }}
@@ -477,6 +489,19 @@ struct View {
     fill({14,96,805,119},RGB(13,27,40));
     swprintf_s(stats,L"GRAND | middle %ls / lower %ls | upstream moving grains %u/40 | support W/B/G %u/%u/%u",f.secondRelease?L"OPEN":L"HELD",f.thirdRelease?L"OPEN":L"HELD",f.triggerStock,f.upperMovingSupport,f.lowerMovingSupport,f.gritMovingSupport);
     label(20,99,stats,RGB(255,198,91));
+    using Stage=screefall::GrandTransferStage;
+    const auto stage=grandTransfer.stage();
+    const wchar_t* next=stage==Stage::White?L"Ride white powder":
+        stage==Stage::Hop?L"Hop across the middle crest":
+        stage==Stage::Blue?L"Land, reconnect to blue powder":
+        stage==Stage::Gold?L"Ride lower golden powder":
+        stage==Stage::Finish?L"Finish intact":
+        stage==Stage::Complete?L"COMPLETE":L"Not completed / R retry";
+    fill({14,140,std::min(w-14,810),163},RGB(13,27,40));
+    swprintf_s(stats,L"TRIPLE TRANSFER (optional) | %ls | white %ls / air %ls / blue %ls / gold %ls",
+        next,grandTransfer.whiteTick()?L"+":L"-",grandTransfer.hopTick()?L"+":L"-",
+        grandTransfer.blueTick()?L"+":L"-",grandTransfer.goldTick()?L"+":L"-");
+    label(20,142,stats,stage==Stage::Complete?RGB(113,233,218):RGB(230,190,114));
   }
   if(carve){
     swprintf_s(stats,L"Heading %+.0f deg   |   Slip %+.2f m/s   |   Powder carrier %.2f / %.2f m/s",f.heading*57.29578f,f.slip,f.carrierX,f.carrierZ);
@@ -1313,8 +1338,12 @@ int grandEscapeWitness(std::filesystem::path dir){
  test(g.result==Result::Finished,"alternate path reaches runout");
  test(peak>15000&&g.secondRelease&&g.thirdRelease>g.secondRelease&&census()==stock,"all stocks and downstream releases preserved");
  test(v.challenge==ledger,"free-ride passport remains untouched");
+ test(v.grandTransfer.completed()&&v.grandTransfer.whiteTick()<v.grandTransfer.hopTick()&&
+      v.grandTransfer.hopTick()<v.grandTransfer.blueTick()&&v.grandTransfer.blueTick()<v.grandTransfer.goldTick()&&
+      v.grandTransfer.finishTick()==g.ticks,"actual native white-hop-blue-gold-intact Grand transfer completed");
  test(v.save(dir/L"03-apron-finish.bmp"),"finish capture");
  v.key('8',true);test(!v.ride->shoulderStart()&&v.ride->frame().board.z==initial.board.z&&census()==stock,"reselect Grand restores central start");
+ test(v.grandTransfer.stage()==screefall::GrandTransferStage::White&&!v.grandTransfer.whiteTick(),"ordinary course selection clears transfer");
  std::printf("APRON %u checks, %u failed\n",checks,bad);return bad?1:0;
 }
 

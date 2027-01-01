@@ -1,0 +1,17 @@
+APRON t=1 x=-2.75 z=1.54 speed=0.00 air=0 hops=0 land=0 support=0/0/0
+APRON t=41 x=-2.75 z=1.54 speed=0.00 air=0 hops=0 land=0 support=0/0/0
+APRON t=81 x=-2.75 z=1.54 speed=0.00 air=0 hops=0 land=0 support=1/0/0
+APRON t=121 x=-2.75 z=1.54 speed=0.00 air=0 hops=0 land=0 support=0/0/0
+APRON t=161 x=-2.64 z=1.40 speed=1.22 air=0 hops=0 land=0 support=0/0/0
+APRON t=201 x=-1.26 z=0.69 speed=3.26 air=0 hops=0 land=0 support=38/0/0
+APRON t=241 x=1.28 z=0.56 speed=4.21 air=0 hops=0 land=0 support=40/0/0
+APRON t=281 x=4.40 z=0.87 speed=5.02 air=0 hops=0 land=0 support=51/0/0
+APRON t=321 x=7.40 z=0.47 speed=3.33 air=0 hops=0 land=0 support=47/0/0
+APRON t=361 x=9.44 z=-0.27 speed=3.23 air=1 hops=1 land=0 support=6/67/0
+APRON t=401 x=11.59 z=-1.00 speed=3.85 air=0 hops=1 land=1 support=0/26/0
+APRON t=441 x=14.53 z=-1.11 speed=4.43 air=0 hops=1 land=1 support=0/12/0
+APRON t=481 x=16.84 z=-0.02 speed=3.81 air=0 hops=1 land=1 support=0/4/34
+APRON t=521 x=19.12 z=1.04 speed=3.54 air=0 hops=1 land=1 support=0/0/39
+APRON t=561 x=21.37 z=1.28 speed=3.42 air=0 hops=1 land=1 support=0/0/30
+APRON result=2 loss=0 ticks=581 x=22.51 z=0.94 dry=15 hops=1 land=1 hard=0 peak=21134 gates=115/251
+APRON 12 checks, 0 failed

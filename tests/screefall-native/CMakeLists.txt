@@ -148,3 +148,9 @@ endif()
 add_executable(screefall-retry-trail-test ${SRC}/screefall_retry_trail_test.cpp)
 add_test(NAME retry-trail-cpu COMMAND screefall-retry-trail-test)
 set_tests_properties(retry-trail-cpu PROPERTIES LABELS CPU)
+
+# Optional transfer state is evaluated against the retained actual sparse native
+# apron trace, never presented as a new GPU simulation.
+add_executable(screefall-grand-transfer-test ${SRC}/screefall_grand_transfer_test.cpp)
+add_test(NAME grand-transfer-archived-cpu COMMAND screefall-grand-transfer-test "${CMAKE_CURRENT_SOURCE_DIR}/grand-transfer-native-trace.txt")
+set_tests_properties(grand-transfer-archived-cpu PROPERTIES LABELS CPU)
