@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <charconv>
+#include <limits>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <sstream>
@@ -66,8 +69,67 @@ struct View {
   revise(d);
  }
 
- struct Challenge { unsigned finishes=0,fastest=0,bestSurf=0,bestStreak=0,medal=0; };
- std::array<std::array<Challenge,5>,7> challenge{};
+ struct Challenge {
+  unsigned finishes=0,fastest=0,bestSurf=0,bestStreak=0,medal=0;
+  bool operator==(const Challenge&) const=default;
+ };
+ using Ledger=std::array<std::array<Challenge,5>,7>;
+ static_assert(unsigned(Course::CrownBasin)==6&&unsigned(Profile::DeepSled)==4,"Bump passport schema when stock identity changes");
+ std::filesystem::path ledgerPath;
+ std::wstring ledgerStatus=L"Session-only records";
+ bool ledgerBlocked=false,ledgerOpen=false;
+ static bool validRecord(const Challenge& r){
+  if(!r.finishes)return r.fastest==0&&r.bestSurf==0&&r.bestStreak==0&&r.medal==0;
+  return r.fastest>0&&r.medal>=1&&r.medal<=3&&r.bestStreak<=r.bestSurf&&
+   (r.medal>=2?r.bestSurf>=20:r.bestSurf<20)&&
+   (r.medal!=3||(r.bestSurf>=90&&r.bestStreak>=45));
+ }
+ static bool readNumber(std::istream& in,unsigned& out){
+  std::string token;if(!(in>>token)||token.empty())return false;
+  auto v=std::from_chars(token.data(),token.data()+token.size(),out);
+  return v.ec==std::errc{}&&v.ptr==token.data()+token.size();
+ }
+ static bool readLedger(std::istream& in,Ledger& dst){
+  std::string magic;unsigned version=0;
+  if(!(in>>magic)||magic!="SCREEFALL-PB"||!readNumber(in,version)||version!=1)return false;
+  Ledger candidate{};
+  // Version 1: seven stock courses, five profiles in their original enum order.
+  for(unsigned c=0;c<candidate.size();++c)for(unsigned p=0;p<candidate[c].size();++p){
+   unsigned course=0,profile=0;auto& r=candidate[c][p];
+   if(!readNumber(in,course)||!readNumber(in,profile)||course!=c||profile!=p||
+      !readNumber(in,r.finishes)||!readNumber(in,r.fastest)||!readNumber(in,r.bestSurf)||
+      !readNumber(in,r.bestStreak)||!readNumber(in,r.medal)||!validRecord(r))return false;
+  }
+  in>>std::ws;if(!in.eof()||in.bad())return false;
+  dst=candidate;return true;
+ }
+ bool loadLedger(const std::filesystem::path& path){
+  ledgerPath=path;ledgerBlocked=false;
+  std::error_code ec;const bool exists=std::filesystem::exists(path,ec);
+  if(!ec&&!exists){ledgerStatus=L"New local record ledger";return true;}
+  const auto bytes=std::filesystem::file_size(path,ec);
+  if(!ec&&bytes<=16384){std::ifstream in(path);if(in&&readLedger(in,challenge)){ledgerStatus=L"Local records loaded";return true;}}
+  ledgerBlocked=true;ledgerStatus=L"Record file unreadable/unknown; preserved, session only";return false;
+ }
+ bool saveLedger(){
+  if(ledgerPath.empty()||ledgerBlocked)return false;
+  auto tmp=ledgerPath;tmp+=L".tmp-"+std::to_wstring(GetCurrentProcessId());
+  {
+   std::ofstream out(tmp,std::ios::trunc);
+   if(out){
+    out<<"SCREEFALL-PB 1\n";
+    for(unsigned c=0;c<challenge.size();++c)for(unsigned p=0;p<challenge[c].size();++p){
+     const auto& r=challenge[c][p];out<<c<<' '<<p<<' '<<r.finishes<<' '<<r.fastest<<' '<<r.bestSurf<<' '<<r.bestStreak<<' '<<r.medal<<'\n';
+    }
+    out.close();
+    if(out&&MoveFileExW(tmp.c_str(),ledgerPath.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+     ledgerStatus=L"Local records saved";return true;
+    }
+   }
+  }
+  std::error_code ec;std::filesystem::remove(tmp,ec);ledgerStatus=L"Record save failed; session kept";return false;
+ }
+ Ledger challenge{};
  unsigned powderTicks=0,surfTicks=0,streak=0,longest=0,earned=0;
  bool canonical()const{const auto stock=ride->crownStock();return !ride->draft().enabled&&!ride->shoulderStart()&&(ride->course()!=Course::CrownBasin||(stock.west==13&&stock.east==13));}
  Challenge& record(){return challenge.at(unsigned(ride->course())).at(unsigned(ride->profile()));}
@@ -77,8 +139,9 @@ struct View {
  void finishRun(){
   earned=medalFor(surfTicks,longest);if(!canonical())return;
   auto& r=record();const auto ticks=ride->frame().ticks;
-  ++r.finishes;if(!r.fastest||ticks<r.fastest)r.fastest=ticks;
+  if(r.finishes<std::numeric_limits<unsigned>::max())++r.finishes;if(!r.fastest||ticks<r.fastest)r.fastest=ticks;
   r.bestSurf=std::max(r.bestSurf,surfTicks);r.bestStreak=std::max(r.bestStreak,longest);r.medal=std::max(r.medal,earned);
+  if(!ledgerPath.empty()&&!ledgerBlocked)saveLedger();
  }
  void fresh(){powderTicks=surfTicks=streak=longest=earned=0;}
  bool contact() const {const auto& f=ride->frame();return !f.airborne&&f.localSnow>8&&f.flow>.5f&&(ride->profile()==Profile::Reference||f.supportSamples>=6);}
@@ -94,6 +157,8 @@ struct View {
   if(k==VK_UP||k=='W')flat=down;
   if(k=='Q')straighten=down;
   if(!down||repeat)return;
+  if(k=='B'&&ride->frame().result!=Result::Riding){ledgerOpen=!ledgerOpen;clear();return;}
+  if(ledgerOpen){ledgerOpen=false;clear();}
   if(k==VK_SPACE){if(ride->frame().result==Result::Ready){paused=false;ride->drop();}else if(!paused)hop=true;}
   if(k==VK_F8){if(ride->frame().result==Result::Ready){auto d=ride->draft();if(!d.enabled){d.enabled=true;if(ride->course()==Course::CrownBasin){d.west=ride->crownStock().west;d.east=ride->crownStock().east;}if(author(d)){clearHistory();editField=0;}}else{clear();paused=true;camera=Camera::Plan;}}}
   if(k==VK_F9)editField=(editField+1)%screefall::crownEditFields;
@@ -273,7 +338,7 @@ struct View {
   label(std::max(420,w-385),10,state,f.result==Result::Wipeout?RGB(255,111,80):RGB(255,195,110));
   SelectObject(dc,small);
   label(20,46,twin?L"TWIN RUNNER | A/D rail carve, W slip, Q straighten, S brake, Space drop/hop":sled?L"DEEP SLED | A/D wide carve, W slip, Q straighten, S brake, Space drop/hop":skim?L"SKIMMER | A/D turn, W slip, Q straighten, S brake, Space bigger hop":carve?L"FLOW CARVE  |  A/D turn, W flat edge, Q straighten, S brake, Space drop/hop":L"REFERENCE  |  A/D lean, S brake, Space drop/hop",RGB(167,208,226));
-  label(std::max(20,w-265),69,L"M/K/J rig (reset)",RGB(255,198,91));
+  label(std::max(20,w-265),69,L"M/K/J rig  |  B records",RGB(255,198,91));
   label(20,69,L"1 Slate / 2 Ridge / 3 Whiteout / 4 XL / 5 Needle / 6 Rift / 7 Crown   F8 edit / F11 load",RGB(118,163,188));
   wchar_t stats[256];swprintf_s(stats,L"%.2f m/s   |   Edge %d%%   |   Powder bed +%.0f cm   |   Local flow %.2f m/s   |   %u landed",
        carve?f.planarSpeed:f.speed,int(f.edge*100),f.support*100,f.flow,f.landings);
@@ -325,6 +390,30 @@ struct View {
   fill({pos(f.board.x)-3,y-4,pos(f.board.x)+4,y+11},RGB(255,187,63));
   swprintf_s(stats,(whiteout||needle||rift||crown)?L"Powder downstream of upper gate: %u / %u   |   %0.1f s   |   score %u":L"Beyond gate: %u / %u   |   %0.1f s   |   score %u",f.snowPast,f.snowCount,f.ticks/60.f,unsigned(f.score*100));
   label(20,h-42,stats,RGB(157,199,220));
+  if(ledgerOpen){
+   fill({10,94,w-10,h-15},RGB(11,25,37));
+   SelectObject(dc,font);label(22,108,L"PERSONAL MOUNTAIN PASSPORT",RGB(232,244,252));
+   SelectObject(dc,small);label(22,143,ledgerStatus+L" | Highest medal / independent fastest finish",RGB(167,208,226));
+   const wchar_t* courseNames[]={L"Slate",L"Ridge",L"Whiteout",L"Whiteout XL",L"Needle",L"Rift",L"Crown"};
+   const wchar_t* profiles[]={L"Reference",L"Flow Carve",L"Skimmer",L"Twin",L"Deep Sled"};
+   const int left=std::min(155,std::max(78,w/5)),col=std::max(1,(w-left-22)/5),row=std::max(16,std::min(52,(h-243)/7));
+   for(unsigned p=0;p<5;++p)label(left+int(p)*col+4,175,profiles[p],RGB(118,163,188));
+   for(unsigned c=0;c<7;++c){
+    const int y=200+int(c)*row;
+    if(c==unsigned(ride->course()))fill({18,y,w-18,y+row-2},RGB(27,50,64));
+    label(22,y+3,courseNames[c],RGB(232,244,252));
+    for(unsigned p=0;p<5;++p){const auto& r=challenge[c][p];
+     const int x=left+int(p)*col+4;
+     const auto color=r.medal==3?RGB(255,218,105):r.medal==2?RGB(188,221,233):r.medal==1?RGB(225,161,101):RGB(100,135,153);
+     if(r.medal)swprintf_s(stats,L"%ls  %.2fs",medalName(r.medal),r.fastest/60.f);else swprintf_s(stats,L"---");
+     label(x,y+3,stats,color);
+    }
+   }
+   const auto& r=record();
+   swprintf_s(stats,L"Selected course/rig: %u finishes | best surf %.2fs | chain %.2fs",r.finishes,r.bestSurf/60.f,r.bestStreak/60.f);
+   label(22,std::min(h-65,205+7*row),stats,RGB(167,208,226));
+   label(22,h-39,L"B closes | 1-7 course / M K J rig | stock finishes only",RGB(255,198,91));
+  }
   SelectObject(dc,oldFont);DeleteObject(font);DeleteObject(small);
  }
  void paint(HWND wnd) {
@@ -1118,6 +1207,9 @@ int ridgeWitness(std::filesystem::path dir){
 int challengeWitness(std::filesystem::path dir){
  std::filesystem::create_directories(dir);View v;v.ride=std::make_unique<screefall::Ride>();
  unsigned n=0,bad=0;auto t=[&](bool ok,const char* msg){++n;if(!ok){++bad;std::fprintf(stderr,"FAIL %s\n",msg);}};
+ const auto ledgerDir=dir/(L"ledger-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count()));
+ std::filesystem::create_directories(ledgerDir);const auto ledger=ledgerDir/L"test-personal.records";
+ t(!std::filesystem::exists(ledger)&&v.loadLedger(ledger),"new isolated ledger begins blank");
  v.key('2',true);t(v.canonical()&&!v.record().finishes,"canonical Ridge begins unranked");
  for(unsigned i=0;i<30;++i)v.step();t(!v.record().finishes,"ready ticks do not award");
  auto run=[&](int direction){
@@ -1143,6 +1235,7 @@ int challengeWitness(std::filesystem::path dir){
  v.key('R',true);v.key(VK_SPACE,true);for(int i=0;i<10;++i)v.step();v.key('P',true);auto ticks=v.ride->frame().ticks;auto surf=v.surfTicks;for(int i=0;i<30;++i)v.step();
  t(v.ride->frame().ticks==ticks&&v.surfTicks==surf,"pause does not farm time or surf");
  v.key('R',true);t(v.record().finishes==2,"abandoned attempt cannot award");
+ View ridgeDisk;t(ridgeDisk.loadLedger(ledger)&&ridgeDisk.challenge==v.challenge,"wipeout, pause and abandoned run leave persisted Ridge records unchanged");
  v.key('M',true);t(!v.record().finishes,"rig records isolated");v.key('M',true);t(v.record().finishes==2,"switch-back retains PB");
  v.key('1',true);t(!v.record().finishes,"course records isolated");v.key('2',true);t(v.record().finishes==2,"course switch-back retains PB");
  v.key('7',true);t(v.canonical(),"stock Crown eligible");v.key('U',true);t(!v.canonical(),"modified stock unranked");
@@ -1158,6 +1251,26 @@ int challengeWitness(std::filesystem::path dir){
  std::printf("Needle result=%d ticks=%u surf=%u chain=%u medal=%u\n",int(v.ride->frame().result),v.ride->frame().ticks,v.surfTicks,v.longest,v.earned);
  t(v.ride->frame().result==Result::Finished&&v.ride->frame().secondRelease&&v.record().medal==3&&v.surfTicks>=90&&v.longest>=45,"native Needle ride opens cornice and earns gold");
  t(v.save(dir/L"02-needle-gold.bmp"),"gold HUD capture");
+ const auto expected=v.challenge;View reopened;
+ t(reopened.loadLedger(ledger)&&reopened.challenge==expected,"actual ranked finishes saved and new view reopens exact ledger");
+ t(reopened.challenge[1]!=reopened.challenge[4],"different course rows retained");
+ v.key('B',true);t(v.ledgerOpen&&v.save(dir/L"03-passport.bmp"),"shared B action opens rendered passport after finish");
+ v.key('B',true);t(!v.ledgerOpen,"B closes passport without resetting results");
+ auto invalid=ledgerDir/L"invalid.records";{std::ofstream out(invalid);out<<"SCREEFALL-PB 99\n";}
+ View refused;refused.challenge=expected;
+ t(!refused.loadLedger(invalid)&&refused.ledgerBlocked&&refused.challenge==expected&&!refused.saveLedger(),"unknown version rejected without mutating existing records or overwriting file");
+ std::ifstream check(invalid);std::string unchanged((std::istreambuf_iterator<char>(check)),{});
+ t(unchanged=="SCREEFALL-PB 99\n","unknown file preserved byte for byte");
+ for(const auto& badText:{"SCREEFALL-PB 1 -1 0 0 0 0 0 0","SCREEFALL-PB 1 0 0 1 0 10 100 3","SCREEFALL-PB 1 0 0 4294967296 1 0 0 1"}){
+  std::istringstream in(badText);auto original=expected;
+  t(!View::readLedger(in,original)&&original==expected,"malformed/overflow/contradictory record rejected atomically");
+ }
+ auto blocked=ledgerDir/L"cannot-replace-directory";std::filesystem::create_directory(blocked);
+ View noWrite;noWrite.ledgerPath=blocked;noWrite.challenge=expected;
+ t(!noWrite.saveLedger()&&noWrite.challenge==expected&&std::filesystem::is_directory(blocked),"failed save preserves memory and existing destination");
+ v.key('R',true);v.key(VK_SPACE,true);v.key('B',true);
+ t(!v.ledgerOpen&&v.ride->frame().result==Result::Riding,"passport cannot interrupt live ride");
+ View afterAbandon;t(afterAbandon.loadLedger(ledger)&&afterAbandon.challenge==expected,"unfinished next run cannot alter persisted records");
  t(View::medalFor(0,0)==1&&View::medalFor(19,19)==1&&View::medalFor(20,1)==2&&View::medalFor(90,44)==2&&View::medalFor(90,45)==3,"medal boundaries require both total and continuous surf");
  std::printf("challenge witness %u checks %u failures\n",n,bad);return bad?1:0;
 }
@@ -1231,7 +1344,7 @@ int WINAPI wWinMain(HINSTANCE inst,HINSTANCE,PWSTR command,int show)try{
  if(args.rfind(prefix,0)==0){setFatalQuiet(true);auto path=args.substr(prefix.size());if(path.size()>1&&path.front()==L'"'&&path.back()==L'"')path=path.substr(1,path.size()-2);
   std::filesystem::create_directories(path);FILE* log=nullptr;_wfreopen_s(&log,(std::filesystem::path(path)/L"witness.log").c_str(),L"w",stdout);FILE* err=nullptr;_wfreopen_s(&err,(std::filesystem::path(path)/L"errors.log").c_str(),L"w",stderr);
   return challenge?challengeWitness(path):workshopHistory?workshopHistoryWitness(path):runnel?runnelWitness(path):finish?finishWitness(path):splitSill?splitSillWitness(path):reservoir?reservoirWitness(path):author?authorWitness(path):stock?stockWitness(path):crown?crownWitness(path):rift?riftWitness(path):runners?runnersWitness(path):needle?needleWitness(path):powder?skimmerPowderWitness(path):skim?skimmerWitness(path):xl?xlWitness(path):carve?carveWitness(path):whiteout?whiteoutWitness(path):ridge?ridgeWitness(path):witness(path);}
- View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);
+ View v;v.ride=std::make_unique<screefall::Ride>(true,true,Course::SlateBowl,Profile::FlowCarve);v.loadLedger(L"screefall-personal.records");
  WNDCLASSW wc{};wc.hInstance=inst;wc.lpfnWndProc=handle;wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));wc.lpszClassName=L"ScreefallBowl";
  if(!RegisterClassW(&wc))return 1;
  auto wnd=CreateWindowExW(0,wc.lpszClassName,L"SCREEFALL - Avalanche Surfing",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1120,760,nullptr,nullptr,inst,&v);
