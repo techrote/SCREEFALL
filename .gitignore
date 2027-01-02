@@ -5,3 +5,6 @@ __pycache__/
 *.gran
 *.gran.*.tmp
 *.blend1
+
+screefall-personal.records
+screefall-personal.records.tmp-*

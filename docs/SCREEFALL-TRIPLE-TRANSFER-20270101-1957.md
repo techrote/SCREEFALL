@@ -1,0 +1,13 @@
+# Whiteout Grand - optional Triple Transfer
+
+Exact parent b8cd2411d8ee4d1552c2669f5f4bb3188f1eb6a9. Ordinary Grand now offers an independent optional park-style flow objective: ride the actual moving white upper stock while grounded and moving (>0.35 m/s, ≥6 moving support grains), make a deliberate Space hop after that white receipt in the physical middle sector between existing 5.30 m and 13.65 m sills, finish the actual landing and reconnect to moving blue support there, ride actual moving golden powder below the lower sill, then finish intact. Upper, middle and lower material credits arise from the existing native moving-support counters, not camera particles or a gate trigger. A hop without a physical subsequent landing, a stationary board, or an airborne passing cloud does not count. The optional readout shows the next actual action and stage marks. R, course/rig or launch selection resets progress, and the existing ordinary finish, passport/medals, scoring, scene stocks and controller are unchanged. No fabricated reward, automatic movement, hidden collision or new physical constants. The optional challenge itself is session-only, not a new ranked record.
+
+DevRig shared GPU remained occupied (13% and >2 GiB), so no new CUDA or rendered scene was launched. Instead, the new native CPU observer test consumed the genuine retained earlier grand-escape-witness sparse GPU trace verbatim, SHA256 20b55cea56e833e72d7f14828a4c980dcb876886b81fbd651e341be69637fdae. That actual earlier run was the ordinary shoulder launch, real controller, native 28,712 powder and actual hop/landing, not a fabricated Frame sequence. New observer correctly derives:
+- t81, stationary with one white moving sample: no credit.
+- t201 x=-1.26m at 3.26m/s, white support38: upper receipt.
+- t361 x=9.44m airborne, actual hop1 with 67 blue moving support: records the hop, no blue credit.
+- t401 x=11.59m grounded, actual landing1 at 3.85m/s, blue support26: landed blue receipt.
+- t481 x=16.84m grounded at 3.81m/s, golden moving support34: lower receipt.
+- t581 actual intact finish, loss0, one safe landing, zero hard landings: optional complete.
+
+Dropping white, airborne hop, landed blue or gold observations from that same measured trace refuses completion; absent finish and reset also verified. This is a CPU decision logic test of exact retained native observations, not a new dynamic physical run. Native MSVC executable passed, complete actual updated Win32 viewer translation unit compiled. The existing actual apron native witness is extended to assert the new live stage sequence and reset; its new assertions remain unrun until shared DevRig GPU lease becomes positively available. No GUI/owner play, new dynamic score proof, Vulkan or render claim.

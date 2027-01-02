@@ -1,4 +1,6 @@
-# SCREEFALL design and roadmap
+# SCREEFALL design and initial prototype roadmap
+
+> **Current direction (30 December 2026):** See [LIVE AVALANCHE SURFING EPIC 002](SCREEFALL-EPIC-002.md) and [Issue #2](https://github.com/techrote/SCREEFALL/issues/2) for active multistage implementation. This initial plan is retained for reference and baseline evidence.
 
 ## What makes it a game
 
@@ -26,3 +28,6 @@ Granularity provides CUDA/HIP particles, Vulkan presentation, Standard/Snow/Mud 
 ## Verification
 
 Native report per milestone: exact commit, build target, GPU, actual versus render-only particle counts, sampled frame and solver times, visible success and failure, limitations, and next meaningful milestone. Start around 30k–60k simulation particles as an experiment, not a budget guarantee. Review the representative changed behavior on the normal entry point, not a repetitive path matrix. Keep Play and editor normal paths distinct; no fake green reports from compile-only or graphics-only proof.
+
+## Authoring direction
+Before any procedural remix, expand the bounded Crown Course Workshop into a multi-element native authored course editor, including local terrain deformation, independently positioned/contained reservoirs, multiple physical gates and starting points, route hazards and validation. Save/reopen must reproduce native collision/geometry and stock identities. Qualification should exercise actual distinct risk/recovery situations on a changed authored map, not only stock permutations. Keep canonical courses and rigs independently selectable.
